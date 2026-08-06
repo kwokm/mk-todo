@@ -55,6 +55,9 @@ export function TodoDndProvider({ children }: { children: ReactNode }) {
     setActiveTodo(null);
     const { active, over } = event;
     if (!over) return;
+    // A just-created todo keeps its temp id until the server responds;
+    // sending that id to move/reorder would write a ghost member to Redis.
+    if (String(active.id).startsWith("temp-")) return;
 
     const fromSource = active.data.current?.source as string | undefined;
     if (!fromSource) return;
@@ -72,10 +75,10 @@ export function TodoDndProvider({ children }: { children: ReactNode }) {
       const newIndex = todos.findIndex((t) => t.id === over.id);
       if (oldIndex === -1 || newIndex === -1) return;
 
-      reorderTodo.mutate({
-        source: fromSource,
-        todoIds: arrayMove(todos, oldIndex, newIndex).map((t) => t.id),
-      });
+      const todoIds = arrayMove(todos, oldIndex, newIndex).map((t) => t.id);
+      if (todoIds.some((id) => id.startsWith("temp-"))) return;
+
+      reorderTodo.mutate({ source: fromSource, todoIds });
     } else {
       const overIndex = overData?.sortable?.index;
       moveTodo.mutate({
