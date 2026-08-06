@@ -310,6 +310,54 @@ export function useMoveTodo() {
   });
 }
 
+export type RolloverTodo = Todo & { fromSource: string };
+
+/** Incomplete todos from the days before `todayKey` (14-day lookback). */
+export function useRolloverCandidates(todayKey: string) {
+  return useQuery<{ todos: RolloverTodo[] }>({
+    queryKey: ["rollover", todayKey],
+    queryFn: async () => {
+      const res = await fetch(`/api/todos/rollover?before=${todayKey}`);
+      if (!res.ok) throw new Error("Failed to fetch rollover candidates");
+      return res.json();
+    },
+  });
+}
+
+export function useSweepRollover() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    { success: boolean; moved: number },
+    Error,
+    { todos: RolloverTodo[]; toSource: string }
+  >({
+    mutationFn: async ({ todos, toSource }) => {
+      const res = await fetch("/api/todos/rollover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          moves: todos.map((t) => ({ todoId: t.id, fromSource: t.fromSource })),
+          toSource,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to roll todos over");
+      return res.json();
+    },
+    onSuccess: (_data, { todos, toSource }) => {
+      const affected = new Set(todos.map((t) => t.fromSource));
+      affected.add(toSource);
+      for (const source of affected) {
+        queryClient.invalidateQueries({ queryKey: sourceToQueryKey(source) });
+      }
+      queryClient.invalidateQueries({ queryKey: ["rollover"] });
+    },
+    onError: () => {
+      toast.error("Failed to roll todos over");
+    },
+  });
+}
+
 type ReorderTodoArgs = {
   source: string;
   todoIds: string[];
