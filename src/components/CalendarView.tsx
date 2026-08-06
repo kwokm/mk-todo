@@ -97,7 +97,11 @@ export function CalendarView({ startDate }: CalendarViewProps) {
     const goingForward = startDate.getTime() > prevDateRef.current.getTime();
     prevDateRef.current = startDate;
 
-    setSlidePhase(goingForward ? "out-left" : "out-right");
+    // All phase transitions run from timers so the effect never sets state
+    // synchronously (which would cascade a re-render before paint).
+    const t0 = setTimeout(() => {
+      setSlidePhase(goingForward ? "out-left" : "out-right");
+    }, 0);
 
     const t1 = setTimeout(() => {
       setRenderedDate(startDate);
@@ -109,6 +113,7 @@ export function CalendarView({ startDate }: CalendarViewProps) {
     }, 400);
 
     return () => {
+      clearTimeout(t0);
       clearTimeout(t1);
       clearTimeout(t2);
     };

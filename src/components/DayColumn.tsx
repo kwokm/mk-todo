@@ -1,8 +1,9 @@
 "use client";
 
 import type { Todo } from "@/lib/types";
-import { getDayLabel, getDateLabel, isToday, cn } from "@/lib/utils";
+import { getDayLabel, getDateLabel, isToday, formatDateKey, cn } from "@/lib/utils";
 import { NotebookColumn } from "@/components/NotebookColumn";
+import { RolloverPill } from "@/components/RolloverPill";
 
 interface DayColumnProps {
   date: Date;
@@ -36,6 +37,7 @@ export function DayColumn({
       >
         {getDayLabel(date)}
       </p>
+      {today && <RolloverPill todayKey={formatDateKey(date)} />}
     </div>
   );
 

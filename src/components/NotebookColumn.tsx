@@ -7,7 +7,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import type { Todo } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { cn, formatDateKey } from "@/lib/utils";
 import { SortableTodoItem } from "@/components/SortableTodoItem";
 
 interface NotebookColumnProps {
@@ -49,11 +49,25 @@ export function NotebookColumn({
   const [activeLineIndex, setActiveLineIndex] = useState<number | null>(null);
   const [inputText, setInputText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (activeLineIndex !== null) {
       inputRef.current?.focus();
     }
   }, [activeLineIndex]);
+
+  // "n" shortcut: today's visible column opens its first empty line.
+  useEffect(() => {
+    function handleNewTodo(e: Event) {
+      if (containerId !== `day:${formatDateKey(new Date())}`) return;
+      if (!rootRef.current?.offsetParent) return; // hidden layout tree
+      (e as CustomEvent).detail.handled = true;
+      setActiveLineIndex(todos.length);
+      setInputText("");
+    }
+    window.addEventListener("mk:new-todo-today", handleNewTodo);
+    return () => window.removeEventListener("mk:new-todo-today", handleNewTodo);
+  }, [containerId, todos.length]);
 
   // Drop target for todos dragged in from other days / lists — covers the
   // whole notebook area so empty columns can receive drops too.
@@ -91,11 +105,12 @@ export function NotebookColumn({
   const todoIds = todos.map((t) => t.id);
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div ref={rootRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
       {header}
 
       <div
         ref={setNodeRef}
+        data-container-id={containerId}
         className={cn(
           "notebook-lines transition-colors duration-200",
           isOver && "bg-white/[0.03]",

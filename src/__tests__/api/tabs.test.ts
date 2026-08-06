@@ -134,9 +134,11 @@ describe("DELETE /api/tabs/:tabId", () => {
     // DELETE uses two pipeline() calls: one for reading todo IDs, one for deleting
     const readPipeline = {
       zrange: vi.fn().mockReturnThis(),
+      del: vi.fn().mockReturnThis(),
       exec: vi.fn().mockResolvedValue([["todo1", "todo2"]]),
     };
     const deletePipeline = {
+      zrange: vi.fn().mockReturnThis(),
       del: vi.fn().mockReturnThis(),
       exec: vi.fn().mockResolvedValue([]),
     };
