@@ -9,6 +9,7 @@ import {
 import type { Todo } from "@/lib/types";
 import { cn, formatDateKey } from "@/lib/utils";
 import { SortableTodoItem } from "@/components/SortableTodoItem";
+import { useViewport } from "@/hooks/useViewport";
 
 interface NotebookColumnProps {
   header: ReactNode;
@@ -21,19 +22,6 @@ interface NotebookColumnProps {
   onDeleteTodo: (id: string) => void;
 }
 
-function useMinLines() {
-  const [minLines, setMinLines] = useState(20);
-  useEffect(() => {
-    function update() {
-      setMinLines(window.innerWidth >= 768 ? 13 : 20);
-    }
-    update();
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, []);
-  return minLines;
-}
-
 export function NotebookColumn({
   header,
   todos,
@@ -44,23 +32,22 @@ export function NotebookColumn({
   onUpdateTodo,
   onDeleteTodo,
 }: NotebookColumnProps) {
-  const minLines = useMinLines();
+  const viewport = useViewport();
+  const minLines = viewport === "mobile" ? 20 : 13;
   const emptyLines = emptyLinesProp ?? Math.max(minLines - todos.length, 1);
   const [activeLineIndex, setActiveLineIndex] = useState<number | null>(null);
   const [inputText, setInputText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (activeLineIndex !== null) {
       inputRef.current?.focus();
     }
   }, [activeLineIndex]);
 
-  // "n" shortcut: today's visible column opens its first empty line.
+  // "n" shortcut: today's column (when in view) opens its first empty line.
   useEffect(() => {
     function handleNewTodo(e: Event) {
       if (containerId !== `day:${formatDateKey(new Date())}`) return;
-      if (!rootRef.current?.offsetParent) return; // hidden layout tree
       (e as CustomEvent).detail.handled = true;
       setActiveLineIndex(todos.length);
       setInputText("");
@@ -105,7 +92,7 @@ export function NotebookColumn({
   const todoIds = todos.map((t) => t.id);
 
   return (
-    <div ref={rootRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {header}
 
       <div

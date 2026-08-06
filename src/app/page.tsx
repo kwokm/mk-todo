@@ -16,8 +16,10 @@ import {
   useUpdateTab,
   useDeleteTab,
 } from "@/hooks/useTabs";
+import { useViewport } from "@/hooks/useViewport";
 
 export default function Home() {
+  const viewport = useViewport();
   const [currentStartDate, setCurrentStartDate] = useState(() => new Date());
   const { data: tabs = [] } = useTabs();
   const [activeTabId, setActiveTabId] = useState("");
@@ -59,9 +61,36 @@ export default function Home() {
         onDateSelect={(date) => setCurrentStartDate(date)}
       />
 
-        {/* Desktop layout — one drag context spanning days and lists */}
-        <TodoDndProvider>
-          <div className="hidden min-h-0 flex-1 flex-col md:flex">
+      {/* One layout tree, one drag context. viewport is null until the
+          first client measurement, so nothing renders twice or guesses. */}
+      <TodoDndProvider>
+        {viewport === "mobile" ? (
+          <>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#111] pb-20">
+              <div className="min-h-0 min-w-0 flex-1">
+                <CalendarView startDate={currentStartDate} />
+              </div>
+            </div>
+
+            <BottomSheet
+              header={
+                <TabBar
+                  tabs={tabs}
+                  activeTabId={resolvedActiveTabId}
+                  onSelectTab={setActiveTabId}
+                  onCreateTab={() => createTab.mutate({ name: "New Tab" })}
+                  onUpdateTab={(tabId, name) => updateTab.mutate({ tabId, name })}
+                  onDeleteTab={(tabId) => deleteTab.mutate({ tabId })}
+                />
+              }
+            >
+              {resolvedActiveTabId && (
+                <ListView activeTabId={resolvedActiveTabId} variant="stacked" />
+              )}
+            </BottomSheet>
+          </>
+        ) : viewport ? (
+          <div className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-[11] bg-[#111]">
               <CalendarView startDate={currentStartDate} />
             </div>
@@ -80,39 +109,14 @@ export default function Home() {
               {resolvedActiveTabId && (
                 <ListView
                   activeTabId={resolvedActiveTabId}
+                  variant="columns"
                   scrollRef={listScrollRef}
                 />
               )}
             </div>
           </div>
-        </TodoDndProvider>
-
-        {/* Mobile layout + bottom sheet share a second drag context
-            (both trees stay mounted, so ids must not collide with desktop's) */}
-        <TodoDndProvider>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#111] pb-20 md:hidden">
-            <div className="min-h-0 min-w-0 flex-1">
-              <CalendarView startDate={currentStartDate} />
-            </div>
-          </div>
-
-          <BottomSheet
-            header={
-              <TabBar
-                tabs={tabs}
-                activeTabId={resolvedActiveTabId}
-                onSelectTab={setActiveTabId}
-                onCreateTab={() => createTab.mutate({ name: "New Tab" })}
-                onUpdateTab={(tabId, name) => updateTab.mutate({ tabId, name })}
-                onDeleteTab={(tabId) => deleteTab.mutate({ tabId })}
-              />
-            }
-          >
-            {resolvedActiveTabId && (
-              <ListView activeTabId={resolvedActiveTabId} />
-            )}
-          </BottomSheet>
-        </TodoDndProvider>
+        ) : null}
+      </TodoDndProvider>
     </div>
   );
 }
