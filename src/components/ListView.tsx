@@ -1,5 +1,7 @@
 "use client";
 
+import type { RefObject } from "react";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { ListColumn } from "@/components/ListColumn";
 import { useLists, useCreateList, useUpdateList, useDeleteList, useReorderLists } from "@/hooks/useTabs";
 import {
@@ -85,11 +87,81 @@ function ListColumnContainer({
   );
 }
 
-interface ListViewProps {
-  activeTabId: string;
+/**
+ * Chevron controls for paging the list row horizontally — mirrors the
+ * TopBar's day-navigation anatomy. Rendered in the TabBar's actions slot;
+ * `targetRef` points at ListView's scroll container.
+ */
+export function ListScrollControls({
+  targetRef,
+}: {
+  targetRef: RefObject<HTMLDivElement | null>;
+}) {
+  function scrollByColumns(count: number) {
+    const el = targetRef.current;
+    if (!el) return;
+    const first = el.firstElementChild as HTMLElement | null;
+    const column = first ? first.offsetWidth + 16 : el.clientWidth / 5;
+    el.scrollBy({ left: column * count, behavior: "smooth" });
+  }
+
+  function scrollByPage(direction: 1 | -1) {
+    const el = targetRef.current;
+    if (!el) return;
+    const first = el.firstElementChild as HTMLElement | null;
+    const column = first ? first.offsetWidth + 16 : el.clientWidth / 5;
+    const visible = Math.max(1, Math.round(el.clientWidth / column));
+    scrollByColumns(visible * direction);
+  }
+
+  return (
+    <div className="hidden items-center gap-0.5 md:flex">
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        onClick={() => scrollByPage(-1)}
+        className="text-white/50 hover:text-white"
+        aria-label="Previous lists page"
+      >
+        <ChevronsLeft className="size-4" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        onClick={() => scrollByColumns(-1)}
+        className="text-white/50 hover:text-white"
+        aria-label="Previous list"
+      >
+        <ChevronLeft className="size-4" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        onClick={() => scrollByColumns(1)}
+        className="text-white/50 hover:text-white"
+        aria-label="Next list"
+      >
+        <ChevronRight className="size-4" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        onClick={() => scrollByPage(1)}
+        className="text-white/50 hover:text-white"
+        aria-label="Next lists page"
+      >
+        <ChevronsRight className="size-4" />
+      </Button>
+    </div>
+  );
 }
 
-export function ListView({ activeTabId }: ListViewProps) {
+interface ListViewProps {
+  activeTabId: string;
+  scrollRef?: RefObject<HTMLDivElement | null>;
+}
+
+export function ListView({ activeTabId, scrollRef }: ListViewProps) {
   const { data: lists = [], isLoading, isError } = useLists(activeTabId);
   const createList = useCreateList();
   const updateList = useUpdateList();
@@ -175,22 +247,30 @@ export function ListView({ activeTabId }: ListViewProps) {
         </div>
       </div>
 
-      {/* Tablet+Desktop: horizontal */}
-      <div className="hidden h-full gap-4 overflow-x-auto scrollbar-fade px-2 md:flex">
+      {/* Tablet+Desktop: horizontal — columns fixed to the calendar's
+          rhythm (3 visible on tablet, 5 on desktop), extras scroll */}
+      <div
+        ref={scrollRef}
+        className="hidden h-full gap-4 overflow-x-auto scrollbar-fade px-2 md:flex"
+      >
         {lists.map((list, index) => (
-          <ListColumnContainer
+          <div
             key={list.id}
-            list={list}
-            onUpdateListName={(name) =>
-              updateList.mutate({ tabId: activeTabId, listId: list.id, name })
-            }
-            onDeleteList={() =>
-              deleteList.mutate({ tabId: activeTabId, listId: list.id })
-            }
-            onMoveList={(dir) => handleMoveList(index, dir)}
-            isFirst={index === 0}
-            isLast={index === lists.length - 1}
-          />
+            className="flex h-full w-[calc((100%-2rem)/3)] shrink-0 flex-col lg:w-[calc((100%-4rem)/5)]"
+          >
+            <ListColumnContainer
+              list={list}
+              onUpdateListName={(name) =>
+                updateList.mutate({ tabId: activeTabId, listId: list.id, name })
+              }
+              onDeleteList={() =>
+                deleteList.mutate({ tabId: activeTabId, listId: list.id })
+              }
+              onMoveList={(dir) => handleMoveList(index, dir)}
+              isFirst={index === 0}
+              isLast={index === lists.length - 1}
+            />
+          </div>
         ))}
         <div className="flex shrink-0 items-start pt-5">
           {addListButton}

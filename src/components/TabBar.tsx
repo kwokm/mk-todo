@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, type KeyboardEvent } from "react";
+import { useState, useRef, useEffect, type KeyboardEvent, type ReactNode } from "react";
 import type { Tab } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Plus, X } from "lucide-react";
@@ -23,6 +23,8 @@ interface TabBarProps {
   onCreateTab: () => void;
   onUpdateTab: (id: string, name: string) => void;
   onDeleteTab: (id: string) => void;
+  /** Rendered at the right end of the bar (e.g. list scroll controls). */
+  actions?: ReactNode;
 }
 
 export function TabBar({
@@ -32,6 +34,7 @@ export function TabBar({
   onCreateTab,
   onUpdateTab,
   onDeleteTab,
+  actions,
 }: TabBarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
@@ -129,6 +132,12 @@ export function TabBar({
         >
           <Plus className="size-3.5" />
         </Button>
+
+        {actions && (
+          <div className="ml-auto flex shrink-0 items-center pl-2 pr-1">
+            {actions}
+          </div>
+        )}
       </div>
 
       <AlertDialogRoot

@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { addDays } from "@/lib/utils";
 import { TopBar } from "@/components/TopBar";
 import { CalendarView } from "@/components/CalendarView";
 import { TabBar } from "@/components/TabBar";
-import { ListView } from "@/components/ListView";
+import { ListView, ListScrollControls } from "@/components/ListView";
 import { BottomSheet } from "@/components/BottomSheet";
 import { TodoDndProvider } from "@/components/TodoDndProvider";
 import {
@@ -22,6 +22,7 @@ export default function Home() {
   const createTab = useCreateTab();
   const updateTab = useUpdateTab();
   const deleteTab = useDeleteTab();
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     function handleSwipe(e: Event) {
@@ -59,11 +60,15 @@ export default function Home() {
               onCreateTab={() => createTab.mutate({ name: "New Tab" })}
               onUpdateTab={(tabId, name) => updateTab.mutate({ tabId, name })}
               onDeleteTab={(tabId) => deleteTab.mutate({ tabId })}
+              actions={<ListScrollControls targetRef={listScrollRef} />}
             />
 
             <div className="min-h-0 flex-[9] bg-[#0a0a0a]">
               {resolvedActiveTabId && (
-                <ListView activeTabId={resolvedActiveTabId} />
+                <ListView
+                  activeTabId={resolvedActiveTabId}
+                  scrollRef={listScrollRef}
+                />
               )}
             </div>
           </div>
