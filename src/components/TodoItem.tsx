@@ -51,10 +51,12 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     return () => clearTimeout(timer);
   }, [confirmingDelete]);
 
+  // Text wraps to two 32px lines (the notebook rhythm); truncated means
+  // the clamp cut off a third line.
   const checkTruncation = useCallback(() => {
     const el = textRef.current;
     if (el) {
-      setIsTruncated(el.scrollWidth > el.clientWidth);
+      setIsTruncated(el.scrollHeight > el.clientHeight + 1);
     }
   }, []);
 
@@ -148,8 +150,9 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       }}
       onMouseLeave={() => setShowOverlay(false)}
     >
-      {/* Normal row — always rendered to preserve layout */}
-      <div className="flex h-8 items-center gap-1 overflow-hidden px-1 transition-colors duration-150 hover:bg-[#111]">
+      {/* Normal row — always rendered to preserve layout. Wrapped text may
+          occupy two 32px notebook lines; controls pin to the first line. */}
+      <div className="flex min-h-8 items-start gap-1 overflow-hidden px-1 transition-colors duration-150 hover:bg-[#111]">
         <button
           type="button"
           onClick={() => {
@@ -160,7 +163,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             onUpdate(todo.id, { completed: !todo.completed });
           }}
           className={cn(
-            "flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors duration-150",
+            "mt-1.5 flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors duration-150",
             todo.completed
               ? "text-[#9333ea]"
               : "text-white/40 hover:text-white/50 md:text-transparent md:group-hover:text-white/20"
@@ -183,7 +186,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
         ) : isHeader ? (
           <span
             onClick={startEdit}
-            className="flex min-w-0 flex-1 cursor-text items-center rounded bg-[#2a2a2a] px-2.5 text-xs font-bold uppercase leading-6 tracking-wider text-white"
+            className="mt-1 flex min-w-0 flex-1 cursor-text items-center rounded bg-[#2a2a2a] px-2.5 text-xs font-bold uppercase leading-6 tracking-wider text-white"
           >
             {displayText}
           </span>
@@ -198,9 +201,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
               }
             }}
             className={cn(
-              "min-w-0 flex-1 cursor-text overflow-hidden whitespace-nowrap px-1 text-[15px] leading-8 text-white/90",
-              "transition-all duration-200",
-              isTruncated && "[mask-image:linear-gradient(to_right,black_calc(100%-3rem),transparent)]",
+              "line-clamp-2 min-w-0 flex-1 cursor-text break-words px-1 text-[15px] leading-8 text-white/90",
               todo.completed && "text-muted-foreground line-through opacity-50"
             )}
           >
@@ -208,7 +209,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           </span>
         )}
 
-        {actions}
+        <div className="mt-1.5 flex shrink-0 items-center gap-1">{actions}</div>
       </div>
 
       {/* Expanded overlay for truncated text */}
