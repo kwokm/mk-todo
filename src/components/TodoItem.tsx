@@ -21,6 +21,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   const [isTruncated, setIsTruncated] = useState(false);
   const [showOverlay, setShowOverlay] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [flashing, setFlashing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -50,6 +51,27 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     const timer = setTimeout(() => setConfirmingDelete(false), 2500);
     return () => clearTimeout(timer);
   }, [confirmingDelete]);
+
+  // Search palette lands here: scroll into view and flash.
+  useEffect(() => {
+    function handleFlash(e: Event) {
+      if ((e as CustomEvent).detail?.id !== todo.id) return;
+      wrapperRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "nearest",
+      });
+      setFlashing(true);
+    }
+    window.addEventListener("mk:flash-todo", handleFlash);
+    return () => window.removeEventListener("mk:flash-todo", handleFlash);
+  }, [todo.id]);
+
+  useEffect(() => {
+    if (!flashing) return;
+    const timer = setTimeout(() => setFlashing(false), 1600);
+    return () => clearTimeout(timer);
+  }, [flashing]);
 
   // Text wraps to two 32px lines (the notebook rhythm); truncated means
   // the clamp cut off a third line.
@@ -144,7 +166,9 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   return (
     <div
       ref={wrapperRef}
-      className="group relative min-w-0"
+      data-todo-id={todo.id}
+      data-todo-source={source}
+      className={cn("group relative min-w-0", flashing && "animate-flash")}
       onMouseEnter={() => {
         if (isTruncated && !editing) setShowOverlay(true);
       }}

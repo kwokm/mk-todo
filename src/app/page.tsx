@@ -8,6 +8,8 @@ import { TabBar } from "@/components/TabBar";
 import { ListView, ListScrollControls } from "@/components/ListView";
 import { BottomSheet } from "@/components/BottomSheet";
 import { TodoDndProvider } from "@/components/TodoDndProvider";
+import { GlobalShortcuts } from "@/components/GlobalShortcuts";
+import { CommandPalette } from "@/components/CommandPalette";
 import {
   useTabs,
   useCreateTab,
@@ -19,6 +21,7 @@ export default function Home() {
   const [currentStartDate, setCurrentStartDate] = useState(() => new Date());
   const { data: tabs = [] } = useTabs();
   const [activeTabId, setActiveTabId] = useState("");
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const createTab = useCreateTab();
   const updateTab = useUpdateTab();
   const deleteTab = useDeleteTab();
@@ -37,6 +40,16 @@ export default function Home() {
 
   return (
     <div className="flex h-screen flex-col bg-black text-white">
+      <GlobalShortcuts
+        onOpenPalette={() => setPaletteOpen(true)}
+        onToday={() => setCurrentStartDate(new Date())}
+      />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onNavigateDay={(date) => setCurrentStartDate(date)}
+        onNavigateList={(tabId) => setActiveTabId(tabId)}
+      />
       <TopBar
         currentStartDate={currentStartDate}
         onNavigate={(days) =>

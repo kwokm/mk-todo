@@ -153,6 +153,19 @@
     background-color: rgba(255, 255, 255, 0.03);
   }
 
+  @keyframes todoFlash {
+    0%,
+    50% {
+      background-color: rgba(147, 51, 234, 0.18);
+    }
+    100% {
+      background-color: transparent;
+    }
+  }
+  .animate-flash {
+    animation: todoFlash 1.6s ease-out;
+  }
+
   @keyframes fadeSlideIn {
     from {
       opacity: 0;
