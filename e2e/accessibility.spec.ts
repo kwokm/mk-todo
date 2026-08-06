@@ -21,7 +21,9 @@ test.describe("Accessibility", () => {
     }
   });
 
-  test("navigation buttons are keyboard accessible", async ({ page }) => {
+  test("navigation buttons are keyboard accessible", async ({ page }, testInfo) => {
+    // WebKit (mobile project) skips buttons on Tab by platform convention.
+    test.skip(testInfo.project.name === "mobile", "Safari does not Tab-focus buttons");
     // Tab to TODAY button and verify it can be focused
     await page.keyboard.press("Tab");
     const focused = page.locator(":focus");
