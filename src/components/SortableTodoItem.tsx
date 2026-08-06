@@ -25,10 +25,12 @@ export function SortableTodoItem({ todo, source, onUpdate, onDelete }: SortableT
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: todo.id });
+  } = useSortable({ id: todo.id, data: { source, todo } });
 
+  // While dragging, the DragOverlay is the moving visual — the original row
+  // stays in place as a ghost, so skip the pointer-follow transform.
   const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
+    transform: isDragging ? undefined : CSS.Transform.toString(transform),
     transition,
     touchAction: "manipulation",
   };
@@ -45,7 +47,7 @@ export function SortableTodoItem({ todo, source, onUpdate, onDelete }: SortableT
       className={cn(
         !animated && "animate-fade-slide-in",
         isDeleting && "animate-collapse-out",
-        isDragging && "z-50 cursor-grabbing rounded-sm bg-[#1a1a1a] opacity-95 shadow-lg shadow-black/50 ring-1 ring-[#9333ea]/40",
+        isDragging && "opacity-30",
       )}
       onAnimationEnd={(e) => {
         if (e.animationName === "fadeSlideIn") {

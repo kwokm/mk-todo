@@ -225,6 +225,8 @@ type MoveTodoArgs = {
   todoId: string;
   fromSource: string;
   toSource: string;
+  /** Insert position in the destination; omitted = append to end. */
+  toIndex?: number;
 };
 
 type MoveTodoContext = {
@@ -238,16 +240,29 @@ export function useMoveTodo() {
   const queryClient = useQueryClient();
 
   return useMutation<{ success: boolean }, Error, MoveTodoArgs, MoveTodoContext>({
-    mutationFn: async ({ todoId, fromSource, toSource }) => {
+    mutationFn: async ({ todoId, fromSource, toSource, toIndex }) => {
+      // onMutate has already inserted the todo at toIndex in the destination
+      // cache, so its id order is exactly what the server should persist.
+      let toIds: string[] | undefined;
+      if (toIndex !== undefined) {
+        const target = queryClient.getQueryData<
+          DayTodosResponse | ListTodosResponse
+        >(sourceToQueryKey(toSource));
+        const ids = target?.todos
+          .map((t) => t.id)
+          .filter((id) => !id.startsWith("temp-"));
+        if (ids?.includes(todoId)) toIds = ids;
+      }
+
       const res = await fetch("/api/todos/move", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ todoId, fromSource, toSource }),
+        body: JSON.stringify({ todoId, fromSource, toSource, toIds }),
       });
       if (!res.ok) throw new Error("Failed to move todo");
       return res.json();
     },
-    onMutate: async ({ todoId, fromSource, toSource }) => {
+    onMutate: async ({ todoId, fromSource, toSource, toIndex }) => {
       const fromQueryKey = sourceToQueryKey(fromSource);
       const toQueryKey = sourceToQueryKey(toSource);
 
@@ -268,10 +283,9 @@ export function useMoveTodo() {
       }
 
       if (toSnapshot && todo) {
-        queryClient.setQueryData(toQueryKey, {
-          ...toSnapshot,
-          todos: [...toSnapshot.todos, todo],
-        });
+        const todos = [...toSnapshot.todos];
+        todos.splice(toIndex ?? todos.length, 0, todo);
+        queryClient.setQueryData(toQueryKey, { ...toSnapshot, todos });
       }
 
       return { fromQueryKey, toQueryKey, fromSnapshot, toSnapshot };

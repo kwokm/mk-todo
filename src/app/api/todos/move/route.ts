@@ -3,10 +3,11 @@ import { redis } from "@/lib/redis";
 import { isValidId, isValidSourceKey } from "@/lib/validation";
 
 export async function POST(req: Request) {
-  const { todoId, fromSource, toSource } = (await req.json()) as {
+  const { todoId, fromSource, toSource, toIds } = (await req.json()) as {
     todoId: string;
     fromSource: string;
     toSource: string;
+    toIds?: string[];
   };
 
   if (!isValidId(todoId)) {
@@ -18,10 +19,24 @@ export async function POST(req: Request) {
   if (!isValidSourceKey(toSource)) {
     return NextResponse.json({ error: "Invalid toSource" }, { status: 400 });
   }
+  // toIds, when given, is the destination's full order after the move —
+  // it must contain the moved todo or the todo would vanish from both sets.
+  if (
+    toIds !== undefined &&
+    (!Array.isArray(toIds) || !toIds.every(isValidId) || !toIds.includes(todoId))
+  ) {
+    return NextResponse.json({ error: "Invalid toIds" }, { status: 400 });
+  }
 
   const pipeline = redis.pipeline();
   pipeline.zrem(fromSource, todoId);
-  pipeline.zadd(toSource, { score: Date.now(), member: todoId });
+  if (toIds) {
+    for (let i = 0; i < toIds.length; i++) {
+      pipeline.zadd(toSource, { score: i, member: toIds[i] });
+    }
+  } else {
+    pipeline.zadd(toSource, { score: Date.now(), member: todoId });
+  }
   await pipeline.exec();
 
   return NextResponse.json({ success: true });

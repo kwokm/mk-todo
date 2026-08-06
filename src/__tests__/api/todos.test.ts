@@ -325,6 +325,59 @@ describe("POST /api/todos/move", () => {
     const res = await moveTodo(req);
     expect(res.status).toBe(400);
   });
+
+  it("persists destination order when toIds is provided", async () => {
+    const pipe = createPipeline();
+    mockRedis.pipeline.mockReturnValue(pipe);
+
+    const req = new Request("http://localhost", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        todoId: "t1",
+        fromSource: "day:2025-01-15",
+        toSource: "list:tab1:list1",
+        toIds: ["a", "t1", "b"],
+      }),
+    });
+    const res = await moveTodo(req);
+    const data = await res.json();
+    expect(data.success).toBe(true);
+    expect(pipe.zrem).toHaveBeenCalledWith("day:2025-01-15", "t1");
+    expect(pipe.zadd).toHaveBeenCalledWith("list:tab1:list1", { score: 0, member: "a" });
+    expect(pipe.zadd).toHaveBeenCalledWith("list:tab1:list1", { score: 1, member: "t1" });
+    expect(pipe.zadd).toHaveBeenCalledWith("list:tab1:list1", { score: 2, member: "b" });
+  });
+
+  it("rejects toIds that omit the moved todo", async () => {
+    const req = new Request("http://localhost", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        todoId: "t1",
+        fromSource: "day:2025-01-15",
+        toSource: "list:tab1:list1",
+        toIds: ["a", "b"],
+      }),
+    });
+    const res = await moveTodo(req);
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects toIds containing invalid ids", async () => {
+    const req = new Request("http://localhost", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        todoId: "t1",
+        fromSource: "day:2025-01-15",
+        toSource: "list:tab1:list1",
+        toIds: ["t1", "has space"],
+      }),
+    });
+    const res = await moveTodo(req);
+    expect(res.status).toBe(400);
+  });
 });
 
 describe("POST /api/todos/reorder", () => {

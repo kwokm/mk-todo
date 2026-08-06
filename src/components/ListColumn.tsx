@@ -23,7 +23,6 @@ interface ListColumnProps {
   onCreateTodo: (text: string) => void;
   onUpdateTodo: (id: string, updates: { text?: string; completed?: boolean }) => void;
   onDeleteTodo: (id: string) => void;
-  onReorderTodos?: (todoIds: string[]) => void;
   onUpdateListName?: (name: string) => void;
   onDeleteList?: () => void;
   onMoveList?: (direction: -1 | 1) => void;
@@ -39,7 +38,6 @@ export function ListColumn({
   onCreateTodo,
   onUpdateTodo,
   onDeleteTodo,
-  onReorderTodos,
   onUpdateListName,
   onDeleteList,
   onMoveList,
@@ -170,7 +168,6 @@ export function ListColumn({
         onCreateTodo={onCreateTodo}
         onUpdateTodo={onUpdateTodo}
         onDeleteTodo={onDeleteTodo}
-        onReorderTodos={onReorderTodos}
       />
 
       <AlertDialogRoot
