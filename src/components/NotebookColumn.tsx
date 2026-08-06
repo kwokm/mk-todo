@@ -1,22 +1,11 @@
 "use client";
 
 import { useState, useRef, useEffect, type ReactNode, type KeyboardEvent } from "react";
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
+import { useDroppable } from "@dnd-kit/core";
 import {
   SortableContext,
   verticalListSortingStrategy,
-  arrayMove,
 } from "@dnd-kit/sortable";
-import { restrictToVerticalAxis, restrictToParentElement } from "@dnd-kit/modifiers";
 import type { Todo } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { SortableTodoItem } from "@/components/SortableTodoItem";
@@ -30,7 +19,6 @@ interface NotebookColumnProps {
   onCreateTodo: (text: string) => void;
   onUpdateTodo: (id: string, updates: { text?: string; completed?: boolean }) => void;
   onDeleteTodo: (id: string) => void;
-  onReorderTodos?: (todoIds: string[]) => void;
 }
 
 function useMinLines() {
@@ -55,7 +43,6 @@ export function NotebookColumn({
   onCreateTodo,
   onUpdateTodo,
   onDeleteTodo,
-  onReorderTodos,
 }: NotebookColumnProps) {
   const minLines = useMinLines();
   const emptyLines = emptyLinesProp ?? Math.max(minLines - todos.length, 1);
@@ -68,28 +55,12 @@ export function NotebookColumn({
     }
   }, [activeLineIndex]);
 
-  const sensors = useSensors(
-    useSensor(MouseSensor, {
-      activationConstraint: { distance: 5 },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 200, tolerance: 8 },
-    }),
-    useSensor(KeyboardSensor)
-  );
-
-  function handleDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    if (!over || active.id === over.id || !onReorderTodos) return;
-
-    const oldIndex = todos.findIndex((t) => t.id === active.id);
-    const newIndex = todos.findIndex((t) => t.id === over.id);
-
-    if (oldIndex === -1 || newIndex === -1) return;
-
-    const reordered = arrayMove(todos, oldIndex, newIndex);
-    onReorderTodos(reordered.map((t) => t.id));
-  }
+  // Drop target for todos dragged in from other days / lists — covers the
+  // whole notebook area so empty columns can receive drops too.
+  const { setNodeRef, isOver } = useDroppable({
+    id: containerId,
+    data: { source: containerId },
+  });
 
   function handleLineClick(lineIndex: number) {
     setActiveLineIndex(lineIndex);
@@ -124,29 +95,24 @@ export function NotebookColumn({
       {header}
 
       <div
+        ref={setNodeRef}
         className={cn(
           "notebook-lines transition-colors duration-200",
+          isOver && "bg-white/[0.03]",
           notebookClassName,
         )}
       >
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
-          modifiers={[restrictToVerticalAxis, restrictToParentElement]}
-        >
-          <SortableContext items={todoIds} strategy={verticalListSortingStrategy}>
-            {todos.map((todo) => (
-              <SortableTodoItem
-                key={todo.id}
-                todo={todo}
-                source={containerId}
-                onUpdate={onUpdateTodo}
-                onDelete={onDeleteTodo}
-              />
-            ))}
-          </SortableContext>
-        </DndContext>
+        <SortableContext items={todoIds} strategy={verticalListSortingStrategy}>
+          {todos.map((todo) => (
+            <SortableTodoItem
+              key={todo.id}
+              todo={todo}
+              source={containerId}
+              onUpdate={onUpdateTodo}
+              onDelete={onDeleteTodo}
+            />
+          ))}
+        </SortableContext>
 
         {Array.from({ length: emptyLines }).map((_, i) => {
           const lineIndex = todos.length + i;
