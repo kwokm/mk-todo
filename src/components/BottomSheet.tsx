@@ -18,11 +18,12 @@ const SNAP_HEIGHTS: Record<SnapPoint, number> = {
 
 export function BottomSheet({ header, children }: BottomSheetProps) {
   const [snap, setSnap] = useState<SnapPoint>("half");
-  const [dragOffset, setDragOffset] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
+  // Live height while the handle is being dragged; null when settled on a snap.
+  const [dragHeight, setDragHeight] = useState<number | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const touchStartY = useRef(0);
   const touchStartHeight = useRef(0);
+  const didDrag = useRef(false);
 
   const getHeight = useCallback(() => {
     if (snap === "collapsed") return `${SNAP_HEIGHTS.collapsed}px`;
@@ -32,42 +33,42 @@ export function BottomSheet({ header, children }: BottomSheetProps) {
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     touchStartY.current = e.touches[0].clientY;
     touchStartHeight.current = sheetRef.current?.offsetHeight ?? 0;
-    setIsDragging(true);
+    didDrag.current = false;
   }, []);
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     const deltaY = touchStartY.current - e.touches[0].clientY;
-    setDragOffset(deltaY);
+    if (Math.abs(deltaY) > 5) didDrag.current = true;
+    setDragHeight(touchStartHeight.current + deltaY);
   }, []);
 
   const handleTouchEnd = useCallback(() => {
-    setIsDragging(false);
-    const finalHeight = touchStartHeight.current + dragOffset;
-    const vh = window.innerHeight;
-    const heightPercent = (finalHeight / vh) * 100;
-
-    if (heightPercent > 70) {
-      setSnap("full");
-    } else if (heightPercent > 25) {
-      setSnap("half");
-    } else {
-      setSnap("collapsed");
+    if (dragHeight !== null) {
+      const heightPercent = (dragHeight / window.innerHeight) * 100;
+      if (heightPercent > 70) {
+        setSnap("full");
+      } else if (heightPercent > 25) {
+        setSnap("half");
+      } else {
+        setSnap("collapsed");
+      }
     }
-    setDragOffset(0);
-  }, [dragOffset]);
+    setDragHeight(null);
+  }, [dragHeight]);
 
   const handleTap = useCallback(() => {
-    if (isDragging) return;
+    if (didDrag.current) return;
     setSnap((prev) => {
       if (prev === "collapsed") return "half";
       if (prev === "half") return "full";
       return "collapsed";
     });
-  }, [isDragging]);
+  }, []);
 
-  const style: React.CSSProperties = isDragging
-    ? { height: `${touchStartHeight.current + dragOffset}px`, transition: "none" }
-    : { height: getHeight(), transition: "height 300ms cubic-bezier(0.16, 1, 0.3, 1)" };
+  const style: React.CSSProperties =
+    dragHeight !== null
+      ? { height: `${dragHeight}px`, transition: "none" }
+      : { height: getHeight(), transition: "height 300ms cubic-bezier(0.16, 1, 0.3, 1)" };
 
   const showBackdrop = snap === "full";
 
