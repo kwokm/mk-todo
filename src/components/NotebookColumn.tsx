@@ -110,6 +110,7 @@ export function NotebookColumn({
 
       <div
         ref={setNodeRef}
+        data-container-id={containerId}
         className={cn(
           "notebook-lines transition-colors duration-200",
           isOver && "bg-white/[0.03]",
