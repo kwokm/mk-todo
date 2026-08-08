@@ -16,12 +16,14 @@ interface TopBarProps {
 export function TopBar({ currentStartDate, onNavigate, onToday, onDateSelect }: TopBarProps) {
   const [calendarOpen, setCalendarOpen] = useState(false);
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between border-t border-[#9333ea] bg-[#111] px-4">
+    // 1fr / auto / 1fr keeps the logomark on the true center line however
+    // wide the flanking controls are.
+    <header className="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-t border-[#9333ea] bg-[#111] px-4">
       <Button
         variant="ghost"
         size="sm"
         onClick={onToday}
-        className="text-xs font-semibold tracking-wider text-white/70 hover:text-white"
+        className="justify-self-start text-xs font-semibold tracking-wider text-white/70 hover:text-white"
       >
         TODAY
       </Button>
@@ -32,7 +34,7 @@ export function TopBar({ currentStartDate, onNavigate, onToday, onDateSelect }: 
         <span className="text-red-500">*</span>
       </span>
 
-      <div className="flex items-center gap-0.5">
+      <div className="flex items-center gap-0.5 justify-self-end">
         <Button
           variant="ghost"
           size="icon-xs"
