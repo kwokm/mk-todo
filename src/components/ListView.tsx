@@ -115,7 +115,7 @@ export function ListScrollControls({
   }
 
   return (
-    <div className="hidden items-center gap-0.5 md:flex">
+    <div className="flex items-center gap-0.5">
       <Button
         variant="ghost"
         size="icon-xs"
@@ -158,10 +158,12 @@ export function ListScrollControls({
 
 interface ListViewProps {
   activeTabId: string;
+  /** "stacked" — vertical (mobile bottom sheet); "columns" — horizontal row. */
+  variant: "stacked" | "columns";
   scrollRef?: RefObject<HTMLDivElement | null>;
 }
 
-export function ListView({ activeTabId, scrollRef }: ListViewProps) {
+export function ListView({ activeTabId, variant, scrollRef }: ListViewProps) {
   const { data: lists = [], isLoading, isError } = useLists(activeTabId);
   const createList = useCreateList();
   const updateList = useUpdateList();
@@ -221,37 +223,42 @@ export function ListView({ activeTabId, scrollRef }: ListViewProps) {
     );
   }
 
-  return (
-    <div key={activeTabId} className="animate-fade-in h-full">
-      {/* Mobile: stacked vertically */}
-      <div className="flex flex-col gap-4 overflow-y-auto px-2 md:hidden">
-        {lists.map((list, index) => (
-          <div key={list.id}>
-            <ListColumnContainer
-              list={list}
-              emptyLines={1}
-              onUpdateListName={(name) =>
-                updateList.mutate({ tabId: activeTabId, listId: list.id, name })
-              }
-              onDeleteList={() =>
-                deleteList.mutate({ tabId: activeTabId, listId: list.id })
-              }
-              onMoveList={(dir) => handleMoveList(index, dir)}
-              isFirst={index === 0}
-              isLast={index === lists.length - 1}
-            />
+  if (variant === "stacked") {
+    return (
+      <div key={activeTabId} className="animate-fade-in h-full">
+        <div className="flex flex-col gap-4 overflow-y-auto px-2">
+          {lists.map((list, index) => (
+            <div key={list.id}>
+              <ListColumnContainer
+                list={list}
+                emptyLines={1}
+                onUpdateListName={(name) =>
+                  updateList.mutate({ tabId: activeTabId, listId: list.id, name })
+                }
+                onDeleteList={() =>
+                  deleteList.mutate({ tabId: activeTabId, listId: list.id })
+                }
+                onMoveList={(dir) => handleMoveList(index, dir)}
+                isFirst={index === 0}
+                isLast={index === lists.length - 1}
+              />
+            </div>
+          ))}
+          <div className="flex justify-center py-2">
+            {addListButton}
           </div>
-        ))}
-        <div className="flex justify-center py-2">
-          {addListButton}
         </div>
       </div>
+    );
+  }
 
-      {/* Tablet+Desktop: horizontal — columns fixed to the calendar's
-          rhythm (3 visible on tablet, 5 on desktop), extras scroll */}
+  // Columns: horizontal row fixed to the calendar's rhythm
+  // (3 visible on tablet, 5 on desktop), extras scroll.
+  return (
+    <div key={activeTabId} className="animate-fade-in h-full">
       <div
         ref={scrollRef}
-        className="hidden h-full gap-4 overflow-x-auto scrollbar-fade px-2 md:flex"
+        className="flex h-full gap-4 overflow-x-auto scrollbar-fade px-2"
       >
         {lists.map((list, index) => (
           <div

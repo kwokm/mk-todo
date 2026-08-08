@@ -40,7 +40,8 @@ test.describe("Mobile Layout", () => {
   });
 
   test("shows single day column", async ({ page }) => {
-    const dayHeaders = page.locator(".font-heading");
+    // Day headings are text-2xl; list names also use .font-heading.
+    const dayHeaders = page.locator(".font-heading.text-2xl");
     await expect(dayHeaders).toHaveCount(1);
   });
 
@@ -58,7 +59,8 @@ test.describe("Tablet Layout", () => {
   });
 
   test("shows 3 day columns", async ({ page }) => {
-    const dayHeaders = page.locator(".font-heading");
+    // Day headings are text-2xl; list names also use .font-heading.
+    const dayHeaders = page.locator(".font-heading.text-2xl");
     await expect(dayHeaders).toHaveCount(3);
   });
 

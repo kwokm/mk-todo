@@ -76,14 +76,14 @@ export function BottomSheet({ header, children }: BottomSheetProps) {
     <>
       <div
         className={cn(
-          "fixed inset-0 z-30 bg-black/60 transition-opacity duration-300 md:hidden",
+          "fixed inset-0 z-30 bg-black/60 transition-opacity duration-300",
           showBackdrop ? "opacity-100" : "pointer-events-none opacity-0"
         )}
         onClick={() => setSnap("collapsed")}
       />
       <div
         ref={sheetRef}
-        className="fixed inset-x-0 bottom-0 z-40 flex flex-col rounded-t-xl bg-[#0a0a0a] shadow-[0_-4px_30px_rgba(0,0,0,0.5)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex flex-col rounded-t-xl bg-[#0a0a0a] shadow-[0_-4px_30px_rgba(0,0,0,0.5)]"
         style={style}
       >
       <div

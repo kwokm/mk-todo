@@ -19,21 +19,23 @@ test.describe("Calendar View", () => {
     await expect(todayHeader).toBeVisible();
   });
 
-  test("shows correct number of columns based on viewport @desktop", async ({ page, browserName }, testInfo) => {
+  // Day headings are .font-heading.text-2xl; list names also use
+  // .font-heading (text-lg), so column counts must scope to the size.
+  test("shows correct number of columns based on viewport @desktop", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "Desktop only");
-    const dayHeaders = page.locator(".font-heading");
+    const dayHeaders = page.locator(".font-heading.text-2xl");
     await expect(dayHeaders).toHaveCount(5);
   });
 
   test("shows correct number of columns based on viewport @tablet", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "tablet", "Tablet only");
-    const dayHeaders = page.locator(".font-heading");
+    const dayHeaders = page.locator(".font-heading.text-2xl");
     await expect(dayHeaders).toHaveCount(3);
   });
 
   test("shows single column on mobile @mobile", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "Mobile only");
-    const dayHeaders = page.locator(".font-heading");
+    const dayHeaders = page.locator(".font-heading.text-2xl");
     await expect(dayHeaders).toHaveCount(1);
   });
 });

@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { addDays, formatDateKey } from "@/lib/utils";
 import { DayColumn } from "@/components/DayColumn";
+import { useViewport } from "@/hooks/useViewport";
 import {
   useDayTodos,
   useCreateTodo,
@@ -58,21 +59,6 @@ function DayColumnContainer({ date }: { date: Date }) {
   );
 }
 
-function useVisibleDays() {
-  const [count, setCount] = useState(5);
-  useEffect(() => {
-    function update() {
-      if (window.innerWidth < 768) setCount(1);
-      else if (window.innerWidth < 1024) setCount(3);
-      else setCount(5);
-    }
-    update();
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, []);
-  return count;
-}
-
 type SlidePhase = "" | "out-left" | "out-right" | "in-left" | "in-right";
 
 interface CalendarViewProps {
@@ -80,7 +66,8 @@ interface CalendarViewProps {
 }
 
 export function CalendarView({ startDate }: CalendarViewProps) {
-  const visibleDays = useVisibleDays();
+  const viewport = useViewport();
+  const visibleDays = viewport === "mobile" ? 1 : viewport === "tablet" ? 3 : 5;
   const [renderedDate, setRenderedDate] = useState(startDate);
   const [slidePhase, setSlidePhase] = useState<SlidePhase>("");
   const prevDateRef = useRef(startDate);

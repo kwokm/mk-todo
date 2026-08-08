@@ -30,7 +30,7 @@ test.describe("Tabs", () => {
   test("has delete tab buttons @desktop", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === "mobile", "Not directly accessible on mobile");
     const deleteButtons = page.getByRole("button", { name: /Delete .* tab/ });
-    const count = await deleteButtons.count();
-    expect(count).toBeGreaterThanOrEqual(3);
+    // Tabs load async; poll instead of counting a snapshot.
+    await expect.poll(() => deleteButtons.count()).toBeGreaterThanOrEqual(3);
   });
 });

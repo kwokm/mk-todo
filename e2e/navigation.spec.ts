@@ -20,17 +20,14 @@ test.describe("Navigation", () => {
   });
 
   test("navigates forward with next day button", async ({ page }) => {
-    // Get current day text
-    const firstDay = page.locator(".font-heading").first();
+    // Get current day text (day headings are text-2xl; list names
+    // also use .font-heading and must not be picked up by first()).
+    const firstDay = page.locator(".font-heading.text-2xl").first();
     const initialText = await firstDay.textContent();
     
     await page.getByRole("button", { name: "Next day" }).click();
-    // Wait for slide animation
-    await page.waitForTimeout(500);
-    
-    const newText = await firstDay.textContent();
-    // Day label should have changed
-    expect(newText).not.toBe(initialText);
+    // Poll past the slide animation; a fixed wait loses under load.
+    await expect(firstDay).not.toHaveText(initialText ?? "");
   });
 
   test("has a date picker button", async ({ page }) => {
