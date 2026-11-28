@@ -34,7 +34,8 @@ export function NotebookColumn({
 }: NotebookColumnProps) {
   const viewport = useViewport();
   const minLines = viewport === "mobile" ? 20 : 13;
-  const emptyLines = emptyLinesProp ?? Math.max(minLines - todos.length, 1);
+  // Always leave two blank lines under the last todo, even on long days.
+  const emptyLines = emptyLinesProp ?? Math.max(minLines - todos.length, 2);
   const [activeLineIndex, setActiveLineIndex] = useState<number | null>(null);
   const [inputText, setInputText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -146,6 +147,12 @@ export function NotebookColumn({
             </div>
           );
         })}
+
+        <div
+          aria-hidden
+          className="notebook-fill cursor-text"
+          onClick={() => handleLineClick(todos.length)}
+        />
       </div>
     </div>
   );
