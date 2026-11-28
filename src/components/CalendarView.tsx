@@ -26,7 +26,7 @@ function DayColumnContainer({ date }: { date: Date }) {
           <div className="h-3 w-16 animate-pulse rounded bg-white/5" />
           <div className="mt-1 h-5 w-24 animate-pulse rounded bg-white/10" />
         </div>
-        <div className="notebook-lines flex-1 space-y-1 px-2 pt-1">
+        <div className="notebook-lines flex-1 px-2 pt-1">
           {[1, 2, 3].map((i) => (
             <div key={i} className="h-8" />
           ))}

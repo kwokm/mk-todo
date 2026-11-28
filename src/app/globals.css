@@ -138,13 +138,33 @@
   .scrollbar-none::-webkit-scrollbar {
     display: none;
   }
+  /* Each row owns its rule, so rules grow with wrapped text and scroll
+     with their rows. Painted as an overlay so it never adds height and
+     stays visible over a row's hover background. */
   .notebook-lines {
-    background-image: repeating-linear-gradient(
+    display: flex;
+    flex-direction: column;
+  }
+  .notebook-lines > :not(.notebook-fill) {
+    position: relative;
+    flex-shrink: 0;
+  }
+  .notebook-lines > :not(.notebook-fill)::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.06);
+    pointer-events: none;
+  }
+  /* Continues the 32px ruling into any height left below the last row. */
+  .notebook-fill {
+    flex: 1 0 0;
+    background-image: linear-gradient(
       to bottom,
-      transparent,
       transparent 31px,
-      rgba(255, 255, 255, 0.06) 31px,
-      rgba(255, 255, 255, 0.06) 32px
+      rgba(255, 255, 255, 0.06) 31px
     );
     background-size: 100% 32px;
   }

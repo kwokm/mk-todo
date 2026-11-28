@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback, type KeyboardEvent } from "react";
+import { useState, useRef, useEffect, type KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
 import { renderMarkdown } from "@/lib/markdown";
 import type { Todo } from "@/lib/types";
@@ -18,12 +18,9 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState(todo.text);
   const [justCompleted, setJustCompleted] = useState(false);
-  const [isTruncated, setIsTruncated] = useState(false);
-  const [showOverlay, setShowOverlay] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [flashing, setFlashing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const textRef = useRef<HTMLSpanElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -32,18 +29,6 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       inputRef.current?.select();
     }
   }, [editing]);
-
-  // Dismiss overlay on outside tap (mobile)
-  useEffect(() => {
-    if (!showOverlay) return;
-    function handlePointerDown(e: PointerEvent) {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
-        setShowOverlay(false);
-      }
-    }
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, [showOverlay]);
 
   // Auto-dismiss delete confirmation
   useEffect(() => {
@@ -73,26 +58,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     return () => clearTimeout(timer);
   }, [flashing]);
 
-  // Text wraps to two 32px lines (the notebook rhythm); truncated means
-  // the clamp cut off a third line.
-  const checkTruncation = useCallback(() => {
-    const el = textRef.current;
-    if (el) {
-      setIsTruncated(el.scrollHeight > el.clientHeight + 1);
-    }
-  }, []);
-
-  useEffect(() => {
-    checkTruncation();
-  }, [todo.text, checkTruncation]);
-
-  useEffect(() => {
-    window.addEventListener("resize", checkTruncation);
-    return () => window.removeEventListener("resize", checkTruncation);
-  }, [checkTruncation]);
-
   function startEdit() {
-    setShowOverlay(false);
     setEditText(todo.text);
     setEditing(true);
   }
@@ -168,14 +134,10 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       ref={wrapperRef}
       data-todo-id={todo.id}
       data-todo-source={source}
-      className={cn("group relative min-w-0", flashing && "animate-flash")}
-      onMouseEnter={() => {
-        if (isTruncated && !editing) setShowOverlay(true);
-      }}
-      onMouseLeave={() => setShowOverlay(false)}
+      className={cn("group min-w-0", flashing && "animate-flash")}
     >
-      {/* Normal row — always rendered to preserve layout. Wrapped text may
-          occupy two 32px notebook lines; controls pin to the first line. */}
+      {/* One line is 32px (4px + 24px leading + 4px). Long text wraps and the
+          row grows with it; controls stay centred on the first line. */}
       <div className="flex min-h-8 items-start gap-1 overflow-hidden px-1 transition-colors duration-150 hover:bg-[#111]">
         <button
           type="button"
@@ -205,7 +167,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             onChange={(e) => setEditText(e.target.value)}
             onKeyDown={handleKeyDown}
             onBlur={saveEdit}
-            className="min-w-0 flex-1 bg-transparent px-1 text-[15px] leading-8 text-white/90 outline-none"
+            className="min-w-0 flex-1 bg-transparent px-1 py-1 text-[15px] leading-6 text-white/90 outline-none"
           />
         ) : isHeader ? (
           <span
@@ -216,16 +178,9 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           </span>
         ) : (
           <span
-            ref={textRef}
-            onClick={() => {
-              if (isTruncated && !showOverlay) {
-                setShowOverlay(true);
-              } else {
-                startEdit();
-              }
-            }}
+            onClick={startEdit}
             className={cn(
-              "line-clamp-2 min-w-0 flex-1 cursor-text break-words px-1 text-[15px] leading-8 text-white/90",
+              "min-w-0 flex-1 cursor-text break-words px-1 py-1 text-[15px] leading-6 text-white/90",
               todo.completed && "text-muted-foreground line-through opacity-50"
             )}
           >
@@ -235,47 +190,6 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
 
         <div className="mt-1.5 flex shrink-0 items-center gap-1">{actions}</div>
       </div>
-
-      {/* Expanded overlay for truncated text */}
-      {showOverlay && !editing && (
-        <div className="absolute inset-x-0 top-0 z-40 rounded-sm bg-[#111] shadow-lg shadow-black/40 ring-1 ring-white/5">
-          <div className="flex items-start gap-1 px-1 py-1">
-            <button
-              type="button"
-              onClick={() => {
-                if (!todo.completed) {
-                  setJustCompleted(true);
-                  setTimeout(() => setJustCompleted(false), 300);
-                }
-                onUpdate(todo.id, { completed: !todo.completed });
-              }}
-              className={cn(
-                "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors duration-150",
-                todo.completed
-                  ? "text-[#9333ea]"
-                  : "text-white/20 hover:text-white/50"
-              )}
-              aria-label={todo.completed ? "Mark incomplete" : "Mark complete"}
-            >
-              <Check className="size-3" />
-            </button>
-
-            <span
-              onClick={startEdit}
-              className={cn(
-                "min-w-0 flex-1 cursor-text break-words px-1 py-0.5 text-[15px] leading-7 text-white/90",
-                todo.completed && "text-muted-foreground line-through opacity-50"
-              )}
-            >
-              {renderMarkdown(todo.text)}
-            </span>
-
-            <div className="mt-0.5 flex shrink-0 items-center gap-1">
-              {actions}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

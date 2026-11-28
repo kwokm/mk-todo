@@ -43,7 +43,7 @@ function ListColumnContainer({
         <div className="shrink-0 px-5 pt-4 pb-3">
           <div className="h-5 w-32 animate-pulse rounded bg-white/10" />
         </div>
-        <div className="notebook-lines flex-1 space-y-1 px-2 pt-1">
+        <div className="notebook-lines flex-1 px-2 pt-1">
           {[1, 2].map((i) => (
             <div key={i} className="h-8" />
           ))}
