@@ -28,6 +28,7 @@ export default function Home() {
   const updateTab = useUpdateTab();
   const deleteTab = useDeleteTab();
   const listScrollRef = useRef<HTMLDivElement | null>(null);
+  const [sheetInset, setSheetInset] = useState("45dvh");
 
   useEffect(() => {
     function handleSwipe(e: Event) {
@@ -41,7 +42,7 @@ export default function Home() {
   const resolvedActiveTabId = activeTabId || tabs[0]?.id || "";
 
   return (
-    <div className="flex h-screen flex-col bg-black text-white">
+    <div className="flex h-dvh flex-col bg-black text-white">
       <GlobalShortcuts
         onOpenPalette={() => setPaletteOpen(true)}
         onToday={() => setCurrentStartDate(new Date())}
@@ -66,13 +67,17 @@ export default function Home() {
       <TodoDndProvider>
         {viewport === "mobile" ? (
           <>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#111] pb-20">
+            <div
+              className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#111] transition-[padding] duration-300 ease-out-expo motion-reduce:transition-none"
+              style={{ paddingBottom: sheetInset }}
+            >
               <div className="min-h-0 min-w-0 flex-1">
                 <CalendarView startDate={currentStartDate} />
               </div>
             </div>
 
             <BottomSheet
+              onInsetChange={setSheetInset}
               header={
                 <TabBar
                   tabs={tabs}

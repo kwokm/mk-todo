@@ -1,11 +1,14 @@
 "use client";
 
-import { useState, useRef, useCallback, type ReactNode } from "react";
+import { useState, useRef, useCallback, useEffect, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 interface BottomSheetProps {
   header: ReactNode;
   children: ReactNode;
+  /** Height the sheet covers at the bottom of the screen, as a CSS length,
+   *  so content behind it can stop short and stay scrollable into view. */
+  onInsetChange?: (inset: string) => void;
 }
 
 type SnapPoint = "collapsed" | "half" | "full";
@@ -16,7 +19,7 @@ const SNAP_HEIGHTS: Record<SnapPoint, number> = {
   full: 90,
 };
 
-export function BottomSheet({ header, children }: BottomSheetProps) {
+export function BottomSheet({ header, children, onInsetChange }: BottomSheetProps) {
   const [snap, setSnap] = useState<SnapPoint>("half");
   // Live height while the handle is being dragged; null when settled on a snap.
   const [dragHeight, setDragHeight] = useState<number | null>(null);
@@ -27,8 +30,15 @@ export function BottomSheet({ header, children }: BottomSheetProps) {
 
   const getHeight = useCallback(() => {
     if (snap === "collapsed") return `${SNAP_HEIGHTS.collapsed}px`;
-    return `${SNAP_HEIGHTS[snap]}vh`;
+    return `${SNAP_HEIGHTS[snap]}dvh`;
   }, [snap]);
+
+  // Full mode sits behind a backdrop, so the content behind keeps the
+  // half-height inset instead of collapsing to a sliver.
+  useEffect(() => {
+    if (!onInsetChange) return;
+    onInsetChange(snap === "collapsed" ? `${SNAP_HEIGHTS.collapsed}px` : `${SNAP_HEIGHTS.half}dvh`);
+  }, [snap, onInsetChange]);
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     touchStartY.current = e.touches[0].clientY;
