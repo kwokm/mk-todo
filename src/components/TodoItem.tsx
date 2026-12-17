@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useRef, useEffect, type KeyboardEvent } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, type MouseEvent, type KeyboardEvent } from "react";
+import { caretAtPoint } from "@/lib/caret";
 import { TaskInput, TaskOptions } from "./TaskOptions";
 import { editTitle, titleChanges } from "@/lib/task-state";
 import { cn } from "@/lib/utils";
@@ -26,10 +27,11 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  const caret = useRef(0);
+  useLayoutEffect(() => {
     if (editing) {
       inputRef.current?.focus();
-      inputRef.current?.select();
+      inputRef.current?.setSelectionRange(caret.current, caret.current);
     }
   }, [editing]);
 
@@ -67,8 +69,11 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     return () => clearTimeout(timer);
   }, [flashing]);
 
-  function startEdit() {
-    setEditText(editTitle(todo));
+  function startEdit(e: MouseEvent<HTMLSpanElement>) {
+    const value = editTitle(todo);
+    const offset = e.detail ? caretAtPoint(e.currentTarget, displayText, e.clientX, e.clientY) : displayText.length;
+    caret.current = value.length - displayText.length + offset;
+    setEditText(value);
     setEditing(true);
   }
 
