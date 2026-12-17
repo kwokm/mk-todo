@@ -44,14 +44,30 @@ test("preview, complete in place, move one and move the remaining tasks", async 
     await expect(page.getByText("Moved 1 unfinished todo to today").first()).toBeVisible();
     await expect(inToday(second)).toBeAttached();
     await expect(dialog).toBeVisible();
+    const undo = async (count: number) => {
+      const response = page.waitForResponse((r) => r.url().endsWith("/api/todos/undo"));
+      await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+      expect((await (await response).json()).restored).toBe(count);
+    };
+    await undo(1);
+    await expect(row(second)).toBeVisible();
+    await expect(inToday(second)).toHaveCount(0);
+    await expect(dialog).toBeVisible();
     const moved = page.waitForResponse((r) => r.url().endsWith("/api/todos/rollover"));
     await dialog.getByRole("button", { name: "Move all to today" }).click();
-    expect((await (await moved).json()).moved).toBe(1);
+    expect((await (await moved).json()).moved).toBe(2);
     await expect(dialog).toBeHidden();
-    await page.reload();
     await expect(inToday(third)).toBeAttached();
     await expect(inToday(second)).toBeAttached();
     await expect(inToday(first)).toHaveCount(0);
+    await expect(page.getByText("Moved 2 unfinished todos to today")).toBeVisible();
+    await undo(2);
+    await page.reload();
+    await page.getByRole("button", { name: "2 unfinished from earlier" }).click();
+    await expect(row(second)).toBeVisible();
+    await expect(row(third)).toBeVisible();
+    await expect(inToday(second)).toHaveCount(0);
+    await expect(inToday(third)).toHaveCount(0);
   } finally {
     for (const [id, date] of seeded) {
       for (const day of [date, today]) {

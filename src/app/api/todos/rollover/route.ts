@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { redis } from "@/lib/redis";
 import { isValidDateKey, isValidId } from "@/lib/validation";
+import { rolloverWithUndo } from "@/lib/undo";
 import type { Todo } from "@/lib/types";
 
 const LOOKBACK_DAYS = 14;
@@ -83,28 +84,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid moves" }, { status: 400 });
   }
 
-  // Check membership and eligibility in the same operation that moves the
-  // tasks. A preview may have been open while another client edited them.
-  const moved = await redis.eval<string[], number>(
-    `
-    local target = KEYS[1]
-    local tail = redis.call("ZRANGE", target, -1, -1, "WITHSCORES")
-    local score = math.max(tonumber(ARGV[1]), tonumber(tail[2] or 0) + 1)
-    local moved = 0
-    for i = 2, #KEYS do
-      local source, id = KEYS[i], ARGV[i]
-      local task = redis.call("HMGET", "todo:" .. id, "text", "completed")
-      if task[1] and string.sub(task[1], 1, 2) ~= "# " and task[2] == "false"
-          and not redis.call("ZSCORE", target, id)
-          and redis.call("ZREM", source, id) == 1 then
-        redis.call("ZADD", target, score + moved, id)
-        moved = moved + 1
-      end
-    end
-    return moved
-    `,
-    [toSource, ...moves.map((m) => m.fromSource)],
-    [String(Date.now()), ...moves.map((m) => m.todoId)]
-  );
-  return NextResponse.json({ success: true, moved });
+  const result = await rolloverWithUndo(toSource, moves);
+  return NextResponse.json({ success: true, ...result });
 }

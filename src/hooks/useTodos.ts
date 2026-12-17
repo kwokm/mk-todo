@@ -202,7 +202,7 @@ type DeleteTodoArgs = {
 export function useDeleteTodo() {
   const queryClient = useQueryClient();
 
-  return useMutation<{ success: boolean }, Error, DeleteTodoArgs, ScopedContext>({
+  return useMutation<{ success: boolean; undo?: string }, Error, DeleteTodoArgs, ScopedContext>({
     mutationFn: async ({ id, source }) => {
       const res = await fetch(`/api/todos/${id}`, {
         method: "DELETE",
@@ -228,6 +228,10 @@ export function useDeleteTodo() {
       }
 
       return { queryKey, snapshot };
+    },
+    onSuccess: ({ undo }, { id }, { queryKey, snapshot }) => {
+      if (!undo) return;
+      offerUndo(queryClient, "Task deleted", undo, [[queryKey, snapshot]], [id], 1);
     },
     onError: (_err, _vars, context) => {
       if (context?.snapshot) {
@@ -335,7 +339,69 @@ export type RolloverTodo = Todo & { fromSource: string };
 
 type RolloverResponse = { todos: RolloverTodo[] };
 type TodosCache = DayTodosResponse | ListTodosResponse;
-type CacheSnapshot = [QueryKey, unknown][];
+type CacheSnapshot = [QueryKey, TodosCache | RolloverResponse | undefined][];
+
+/** Reinsert only the affected rows, leaving unrelated edits made since intact. */
+function restoreRows(
+  client: ReturnType<typeof useQueryClient>,
+  snapshot: CacheSnapshot,
+  ids: Set<string>
+) {
+  for (const [key, before] of snapshot) {
+    if (!before) continue;
+    client.setQueryData<{ todos: Todo[] }>(key, (current) => {
+      if (!current) return current;
+      const todos = current.todos.filter((t) => !ids.has(t.id));
+      before.todos.forEach((todo, index) => {
+        if (ids.has(todo.id)) todos.splice(index, 0, todo);
+      });
+      return { ...current, todos };
+    });
+  }
+}
+
+function offerUndo(
+  client: ReturnType<typeof useQueryClient>,
+  message: string,
+  token: string,
+  snapshot: CacheSnapshot,
+  ids: string[],
+  count: number
+) {
+  let fired = false;
+  toast.success(message, {
+    duration: 6000,
+    action: {
+      label: "Undo",
+      onClick: async () => {
+        if (fired) return;
+        fired = true;
+        const keys = snapshot.map(([key]) => key);
+        await Promise.all(keys.map((queryKey) => client.cancelQueries({ queryKey })));
+        // When only part of a stale preview moved, let the server tell us
+        // which rows belong where instead of guessing from the original set.
+        const affected = new Set(ids);
+        const rollback: CacheSnapshot = keys.map((key) => [key, client.getQueryData(key)]);
+        if (count === ids.length) restoreRows(client, snapshot, affected);
+        try {
+          const response = await fetch("/api/todos/undo", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token }),
+          });
+          if (!response.ok) throw response;
+          const { restored } = await response.json();
+          if (restored < count) toast.info("Some tasks changed elsewhere");
+        } catch (error) {
+          if (count === ids.length) restoreRows(client, rollback, affected);
+          toast.error(error instanceof Response && error.status === 410 ? "Undo expired" : "Could not undo");
+        } finally {
+          invalidateTodos(client, ...keys.filter(([name]) => name !== "rollover"));
+        }
+      },
+    },
+  });
+}
 
 /** Incomplete todos from the days before `todayKey` (14-day lookback). */
 export function useRolloverCandidates(todayKey: string) {
@@ -347,15 +413,6 @@ export function useRolloverCandidates(todayKey: string) {
       return res.json();
     },
   });
-}
-
-function restoreSnapshot(
-  queryClient: ReturnType<typeof useQueryClient>,
-  snapshot: CacheSnapshot | undefined
-) {
-  for (const [key, data] of snapshot ?? []) {
-    queryClient.setQueryData(key, data);
-  }
 }
 
 /** Drop `ids` from every cached rollover preview. */
@@ -391,7 +448,7 @@ export function useSweepRollover() {
   const queryClient = useQueryClient();
 
   return useMutation<
-    { success: boolean; moved: number },
+    { success: boolean; moved: number; undo?: string },
     Error,
     { todos: RolloverTodo[]; toSource: string },
     CacheSnapshot
@@ -420,9 +477,9 @@ export function useSweepRollover() {
       );
 
       const snapshot: CacheSnapshot = [
-        ...queryClient.getQueriesData({ queryKey: ["rollover"] }),
+        ...queryClient.getQueriesData<RolloverResponse>({ queryKey: ["rollover"] }),
         ...[toKey, ...fromKeys].map(
-          (key) => [key, queryClient.getQueryData(key)] as [QueryKey, unknown]
+          (key): CacheSnapshot[number] => [key, queryClient.getQueryData<TodosCache>(key)]
         ),
       ];
 
@@ -449,15 +506,20 @@ export function useSweepRollover() {
 
       return snapshot;
     },
-    onSuccess: ({ moved }) => {
+    onSuccess: ({ moved, undo }, { todos }, snapshot) => {
       if (!moved) {
         toast.info("Already completed, moved, or deleted elsewhere");
         return;
       }
-      toast.success(`Moved ${moved} unfinished ${moved === 1 ? "todo" : "todos"} to today`);
+      const message = `Moved ${moved} unfinished ${moved === 1 ? "todo" : "todos"} to today`;
+      if (undo) {
+        offerUndo(queryClient, message, undo, snapshot, todos.map((t) => t.id), moved);
+      } else {
+        toast.success(message);
+      }
     },
-    onError: (_err, _vars, snapshot) => {
-      restoreSnapshot(queryClient, snapshot);
+    onError: (_err, { todos }, snapshot) => {
+      if (snapshot) restoreRows(queryClient, snapshot, new Set(todos.map((t) => t.id)));
       toast.error("Failed to roll todos over");
     },
     onSettled: (_data, _err, { todos, toSource }) => {
@@ -488,7 +550,7 @@ export function useCompleteRolloverTodo() {
       const res = await fetch(`/api/todos/${todo.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ completed }),
+        body: JSON.stringify({ completed, fromSource: todo.fromSource }),
       });
       if (!res.ok) throw new Error("Failed to update todo");
       return res.json();
@@ -501,7 +563,7 @@ export function useCompleteRolloverTodo() {
       ]);
 
       const snapshot: CacheSnapshot = [
-        ...queryClient.getQueriesData({ queryKey: ["rollover"] }),
+        ...queryClient.getQueriesData<RolloverResponse>({ queryKey: ["rollover"] }),
         [dayKey, queryClient.getQueryData(dayKey)],
       ];
 
@@ -518,8 +580,8 @@ export function useCompleteRolloverTodo() {
 
       return snapshot;
     },
-    onError: (_err, _vars, snapshot) => {
-      restoreSnapshot(queryClient, snapshot);
+    onError: (_err, { todo }, snapshot) => {
+      if (snapshot) restoreRows(queryClient, snapshot, new Set([todo.id]));
       toast.error("Failed to update todo");
     },
     onSettled: (_data, _err, { todo }) => {

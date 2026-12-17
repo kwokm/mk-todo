@@ -36,6 +36,22 @@ export function rolloverDayLabel(fromSource: string, todayKey: string): string {
 }
 
 /**
+ * Pressing Undo on a toast must not dismiss the preview: an undone single
+ * move puts its row back in the list still open beside it.
+ */
+export function keepOpenOverToasts(event: {
+  target: EventTarget | null;
+  preventDefault(): void;
+}) {
+  if (
+    event.target instanceof Element &&
+    event.target.closest("[data-sonner-toast], [data-sonner-toaster]")
+  ) {
+    event.preventDefault();
+  }
+}
+
+/**
  * Rows take the refetch's copy, so one dragged to another earlier day
  * meanwhile is listed and moved from where it lives, and its order, so an
  * undone move returns to its true place. Rows checked or unchecked here
@@ -225,6 +241,7 @@ export function RolloverPill({ todayKey }: { todayKey: string }) {
         align="start"
         sideOffset={8}
         aria-label="Unfinished from earlier"
+        onInteractOutside={keepOpenOverToasts}
         className="flex max-h-[min(28rem,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-2rem)] flex-col border-[#1a1a1a] bg-[#0a0a0a] p-0"
       >
         <div className="min-h-0 flex-1 overflow-y-auto py-1">

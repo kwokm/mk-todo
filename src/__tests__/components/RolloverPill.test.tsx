@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RolloverPill, rolloverDayLabel } from "@/components/RolloverPill";
+import { keepOpenOverToasts, RolloverPill, rolloverDayLabel } from "@/components/RolloverPill";
 import type { RolloverTodo } from "@/hooks/useTodos";
 
 const { toastSuccess, toastInfo, toastError } = vi.hoisted(() => ({
@@ -255,8 +255,8 @@ describe("RolloverPill", () => {
     await userEvent.click(box);
     expect(box).toHaveAttribute("aria-checked", "false");
     expect(calls.map((c) => [c.method, c.url, c.body])).toEqual([
-      ["PATCH", "/api/todos/a", { completed: true }],
-      ["PATCH", "/api/todos/a", { completed: false }],
+      ["PATCH", "/api/todos/a", { completed: true, fromSource: "day:2026-11-24" }],
+      ["PATCH", "/api/todos/a", { completed: false, fromSource: "day:2026-11-24" }],
     ]);
     await waitFor(() =>
       expect(
@@ -310,6 +310,233 @@ describe("RolloverPill", () => {
     await waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith("Moved 2 unfinished todos to today")
     );
+  });
+
+  describe("Undo", () => {
+    /** The Undo action on the last success toast. */
+    function undoAction() {
+      const [, data] = toastSuccess.mock.calls.at(-1)!;
+      return (data as { action: { label: string; onClick: () => Promise<void> } }).action;
+    }
+
+    it("brings every todo Move all swept back to the pill", async () => {
+      const calls = mockApi(CANDIDATES, { undo: true });
+      renderPill();
+      await openPopover();
+
+      await userEvent.click(screen.getByRole("button", { name: "Move all to today" }));
+      await waitFor(() =>
+        expect(toastSuccess).toHaveBeenCalledWith(
+          "Moved 3 unfinished todos to today",
+          expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })
+        )
+      );
+      expect(screen.queryByRole("button", { name: /unfinished from earlier/ })).toBeNull();
+
+      await act(() => undoAction().onClick());
+
+      expect(calls.at(-1)).toEqual({ url: "/api/todos/undo", method: "POST", body: { token: "tok-0" } });
+      expect(
+        await screen.findByRole("button", { name: "3 unfinished from earlier" })
+      ).toBeInTheDocument();
+      expect(toastError).not.toHaveBeenCalled();
+    });
+
+    it("puts a todo moved on its own back in the open popover", async () => {
+      mockApi(CANDIDATES, { undo: true });
+      renderPill();
+      const dialog = await openPopover();
+
+      await userEvent.click(moveButton("Reply to landlord"));
+      await waitFor(() =>
+        expect(toastSuccess).toHaveBeenCalledWith("Moved 1 unfinished todo to today", expect.anything())
+      );
+      expect(within(dialog).queryByRole("checkbox", { name: "Reply to landlord" })).toBeNull();
+
+      await act(() => undoAction().onClick());
+
+      expect(
+        await within(dialog).findByRole("checkbox", { name: "Reply to landlord" })
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "3 unfinished from earlier" })).toBeInTheDocument();
+    });
+
+    it("puts a moved todo back in a popover reopened since, in its day and place", async () => {
+      mockApi(CANDIDATES, { undo: true });
+      renderPill();
+      await openPopover();
+
+      await userEvent.click(moveButton("Reply to landlord"));
+      await waitFor(() =>
+        expect(toastSuccess).toHaveBeenCalledWith("Moved 1 unfinished todo to today", expect.anything())
+      );
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await userEvent.click(screen.getByRole("button", { name: "2 unfinished from earlier" }));
+      const dialog = await screen.findByRole("dialog", { name: "Unfinished from earlier" });
+      expect(within(dialog).queryByRole("checkbox", { name: "Reply to landlord" })).toBeNull();
+
+      await act(() => undoAction().onClick());
+
+      expect(
+        await within(dialog).findByRole("checkbox", { name: "Reply to landlord" })
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "3 unfinished from earlier" })).toBeInTheDocument();
+      expect(
+        within(within(dialog).getByRole("region", { name: "Yesterday" }))
+          .getAllByRole("checkbox")
+          .map((c) => c.closest("li")?.textContent)
+      ).toEqual(["Reply to landlord", "Return library books"]);
+    });
+
+    it("settles a slow undo into the server's order, holding rows checked off here", async () => {
+      const release = deferred();
+      mockApi([...CANDIDATES, candidate("d", "Water the plants", "2026-12-02")], {
+        undo: true,
+        hold: { when: (c) => c.url === "/api/todos/undo", until: release.promise },
+      });
+      const { client } = renderPill();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "4 unfinished from earlier" })
+      );
+
+      await userEvent.click(moveButton("Reply to landlord"));
+      await waitFor(() =>
+        expect(toastSuccess).toHaveBeenCalledWith("Moved 1 unfinished todo to today", expect.anything())
+      );
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await userEvent.click(screen.getByRole("button", { name: "3 unfinished from earlier" }));
+      const dialog = await screen.findByRole("dialog", { name: "Unfinished from earlier" });
+      await userEvent.click(within(dialog).getByRole("checkbox", { name: "Return library books" }));
+      await waitFor(() => expect(client.isFetching()).toBe(0));
+
+      const yesterday = () =>
+        within(within(dialog).getByRole("region", { name: "Yesterday" }))
+          .getAllByRole("listitem")
+          .map((li) => li.textContent);
+
+      let undone!: Promise<void>;
+      act(() => {
+        undone = undoAction().onClick();
+      });
+      // The server hasn't answered, yet the row is back, in its place.
+      expect(
+        await within(dialog).findByRole("checkbox", { name: "Reply to landlord" })
+      ).toBeInTheDocument();
+      expect(yesterday()).toEqual(["Reply to landlord", "Return library books", "Water the plants"]);
+
+      release.resolve();
+      await act(() => undone);
+      await waitFor(() => expect(client.isFetching()).toBe(0));
+
+      expect(yesterday()).toEqual(["Reply to landlord", "Return library books", "Water the plants"]);
+      expect(
+        within(dialog).getByRole("checkbox", { name: "Return library books" })
+      ).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByRole("button", { name: "3 unfinished from earlier" })).toBeInTheDocument();
+    });
+
+    it("takes the refetch's order over its optimistic place once the undo lands", async () => {
+      const release = deferred();
+      // Meanwhile another tab dragged Water the plants to the top of yesterday.
+      mockApi([...CANDIDATES, candidate("d", "Water the plants", "2026-12-02")], {
+        undo: true,
+        undoOrder: ["a", "d", "b", "c"],
+        hold: { when: (c) => c.url === "/api/todos/undo", until: release.promise },
+      });
+      const { client } = renderPill();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "4 unfinished from earlier" })
+      );
+      const dialog = await screen.findByRole("dialog", { name: "Unfinished from earlier" });
+
+      await userEvent.click(moveButton("Reply to landlord"));
+      await waitFor(() =>
+        expect(toastSuccess).toHaveBeenCalledWith("Moved 1 unfinished todo to today", expect.anything())
+      );
+      await waitFor(() => expect(client.isFetching()).toBe(0));
+
+      const yesterday = () =>
+        within(within(dialog).getByRole("region", { name: "Yesterday" }))
+          .getAllByRole("listitem")
+          .map((li) => li.textContent);
+      expect(yesterday()).toEqual(["Return library books", "Water the plants"]);
+
+      let undone!: Promise<void>;
+      act(() => {
+        undone = undoAction().onClick();
+      });
+      // Optimistically, back before the rows that followed it here.
+      expect(
+        await within(dialog).findByRole("checkbox", { name: "Reply to landlord" })
+      ).toBeInTheDocument();
+      expect(yesterday()).toEqual(["Reply to landlord", "Return library books", "Water the plants"]);
+
+      release.resolve();
+      await act(() => undone);
+      await waitFor(() => expect(client.isFetching()).toBe(0));
+
+      await waitFor(() =>
+        expect(yesterday()).toEqual(["Water the plants", "Reply to landlord", "Return library books"])
+      );
+      expect(
+        within(within(dialog).getByRole("region", { name: "Tue, Nov 24" })).getAllByRole("listitem")
+      ).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "4 unfinished from earlier" })).toBeInTheDocument();
+    });
+
+    /** A stand-in for Sonner's toaster, holding one toast with an Undo button. */
+    function mountToaster() {
+      const toaster = document.createElement("ol");
+      toaster.setAttribute("data-sonner-toaster", "");
+      toaster.innerHTML = '<li data-sonner-toast><button type="button">Undo</button></li>';
+      document.body.append(toaster);
+      return { button: toaster.querySelector("button")!, remove: () => toaster.remove() };
+    }
+
+    it("stays open while the toast's Undo is clicked or focused", async () => {
+      mockApi(CANDIDATES);
+      renderPill();
+      const dialog = await openPopover();
+      const toast = mountToaster();
+      try {
+        await userEvent.click(toast.button);
+        expect(toast.button).toHaveFocus();
+        expect(dialog).toBeInTheDocument();
+        expect(screen.getByRole("dialog", { name: "Unfinished from earlier" })).toBe(dialog);
+      } finally {
+        toast.remove();
+      }
+    });
+
+    it("still closes on an ordinary outside click", async () => {
+      mockApi(CANDIDATES);
+      renderPill();
+      await openPopover();
+
+      await userEvent.click(document.body);
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("prevents dismissal only for interactions inside a toast", () => {
+      const toast = mountToaster();
+      const elsewhere = document.createElement("button");
+      document.body.append(elsewhere);
+      try {
+        const onToast = { target: toast.button, preventDefault: vi.fn() };
+        const onToaster = { target: toast.button.closest("ol"), preventDefault: vi.fn() };
+        const outside = { target: elsewhere, preventDefault: vi.fn() };
+        [onToast, onToaster, outside].forEach(keepOpenOverToasts);
+        expect(onToast.preventDefault).toHaveBeenCalledOnce();
+        expect(onToaster.preventDefault).toHaveBeenCalledOnce();
+        expect(outside.preventDefault).not.toHaveBeenCalled();
+      } finally {
+        toast.remove();
+        elsewhere.remove();
+      }
+    });
   });
 
   it("says nothing moved when every todo is already gone from the server", async () => {

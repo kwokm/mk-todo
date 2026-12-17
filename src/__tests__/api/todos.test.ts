@@ -2,6 +2,7 @@ import { vi, describe, it, expect, beforeEach } from "vitest";
 
 const { mockRedis } = vi.hoisted(() => ({
   mockRedis: {
+    eval: vi.fn(),
     get: vi.fn(),
     set: vi.fn(),
     del: vi.fn(),
@@ -254,7 +255,8 @@ describe("PATCH /api/todos/:id", () => {
 describe("DELETE /api/todos/:id", () => {
   beforeEach(() => resetMocks());
 
-  it("deletes a todo with valid source", async () => {
+  it("offers Undo after deleting a todo with valid source", async () => {
+    mockRedis.eval.mockResolvedValueOnce(1);
     const req = new Request("http://localhost", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
@@ -264,6 +266,10 @@ describe("DELETE /api/todos/:id", () => {
       params: Promise.resolve({ id: "t1" }),
     });
     const data = await res.json();
+    expect(data.undo).toEqual(expect.any(String));
+    expect(mockRedis.eval).toHaveBeenCalledWith(
+      expect.any(String), ["day:2025-01-15", "todo:t1", `undo:${data.undo}`], ["t1", "120"]
+    );
     expect(data.success).toBe(true);
   });
 
@@ -416,4 +422,17 @@ describe("POST /api/todos/reorder", () => {
     const res = await reorderTodo(req);
     expect(res.status).toBe(400);
   });
+});
+
+it("does not check off a task from a stale rollover preview after it moved", async () => {
+  resetMocks();
+  mockRedis.hgetall.mockResolvedValue({ id: "t1", completed: false, text: "Test" });
+  mockRedis.eval.mockResolvedValueOnce(0);
+  const req = new Request("http://localhost", {
+    method: "PATCH",
+    body: JSON.stringify({ completed: true, fromSource: "day:2026-12-16" }),
+  });
+  const res = await patchTodo(req, { params: Promise.resolve({ id: "t1" }) });
+  expect(res.status).toBe(409);
+  expect(mockRedis.hset).not.toHaveBeenCalled();
 });
