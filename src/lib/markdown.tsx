@@ -1,15 +1,34 @@
 import { type ReactNode } from "react";
 
+type Inner = (content: string) => ReactNode;
+
 export function renderMarkdown(text: string): ReactNode {
+  // Links, code and bare URLs are atoms: emphasis may wrap one but never
+  // reach inside it, so `_` and `*` within a URL stay in the URL. Each atom
+  // is masked as \uE000{index}\uE001 (private-use, stripped from input).
+  let atoms: ReactNode[] = [text.replace(/[\uE000\uE001]/g, "")];
+  atoms = processNodes(atoms, parseMarkdownLinks);
+  atoms = processNodes(atoms, parseInlineCode);
+  atoms = processNodes(atoms, parseAutoLinks);
+
+  const masked = atoms
+    .map((node, i) => (typeof node === "string" ? node : `\uE000${i}\uE001`))
+    .join("");
+  return unwrap(renderEmphasis(masked, atoms));
+}
+
+function renderEmphasis(text: string, atoms: ReactNode[]): ReactNode[] {
+  const inner: Inner = (content) => unwrap(renderEmphasis(content, atoms));
   let nodes: ReactNode[] = [text];
+  nodes = processNodes(nodes, (t, k) => parseBold(t, k, inner));
+  nodes = processNodes(nodes, (t, k) => parseItalic(t, k, inner));
+  nodes = processNodes(nodes, (t, k) => parseStrikethrough(t, k, inner));
+  return processNodes(nodes, (t) =>
+    splitByRegex(t, /\uE000(\d+)\uE001/g, (match) => atoms[Number(match[1])])
+  );
+}
 
-  nodes = processNodes(nodes, parseMarkdownLinks);
-  nodes = processNodes(nodes, parseInlineCode);
-  nodes = processNodes(nodes, parseBold);
-  nodes = processNodes(nodes, parseItalic);
-  nodes = processNodes(nodes, parseStrikethrough);
-  nodes = processNodes(nodes, parseAutoLinks);
-
+function unwrap(nodes: ReactNode[]): ReactNode {
   return nodes.length === 1 ? nodes[0] : nodes;
 }
 
@@ -59,38 +78,39 @@ function parseInlineCode(text: string, keyOffset: number): ReactNode[] {
   ));
 }
 
-function parseBold(text: string, keyOffset: number): ReactNode[] {
+function parseBold(text: string, keyOffset: number, inner: Inner): ReactNode[] {
   const regex = /\*\*(.+?)\*\*|__(.+?)__/g;
   return splitByRegex(text, regex, (match, i) => (
     <strong key={`bold-${keyOffset}-${i}`} className="font-bold text-white">
-      {match[1] || match[2]}
+      {inner(match[1] || match[2])}
     </strong>
   ));
 }
 
-function parseItalic(text: string, keyOffset: number): ReactNode[] {
+function parseItalic(text: string, keyOffset: number, inner: Inner): ReactNode[] {
   const regex = /\*(.+?)\*|_(.+?)_/g;
   return splitByRegex(text, regex, (match, i) => (
     <em key={`italic-${keyOffset}-${i}`} className="italic">
-      {match[1] || match[2]}
+      {inner(match[1] || match[2])}
     </em>
   ));
 }
 
-function parseStrikethrough(text: string, keyOffset: number): ReactNode[] {
+function parseStrikethrough(text: string, keyOffset: number, inner: Inner): ReactNode[] {
   const regex = /~~(.+?)~~/g;
   return splitByRegex(text, regex, (match, i) => (
     <del
       key={`del-${keyOffset}-${i}`}
       className="text-muted-foreground line-through"
     >
-      {match[1]}
+      {inner(match[1])}
     </del>
   ));
 }
 
 function parseAutoLinks(text: string, keyOffset: number): ReactNode[] {
-  const regex = /https?:\/\/[^\s]+/g;
+  // A trailing `*`, `_` or `~` closes surrounding emphasis, not the URL.
+  const regex = /https?:\/\/[^\s]*[^\s*_~]/g;
   return splitByRegex(text, regex, (match, i) => (
     <a
       key={`autolink-${keyOffset}-${i}`}

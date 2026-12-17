@@ -99,7 +99,7 @@ dnd-kit is configured with `MouseSensor` (5 px threshold), `TouchSensor` (200 ms
 
 ### Markdown rendering
 
-`src/lib/markdown.tsx` provides a sequential pipeline: links → inline code → bold → italic → strikethrough → bare URLs. A line starting with `#` is rendered as a styled heading row (dark bg, bold, uppercase, wide tracking) rather than a todo.
+`src/lib/markdown.tsx` parses in two passes. First links → inline code → bare URLs become atoms, masked behind private-use placeholders. Then bold → italic → strikethrough run over the masked line, recursing into their content, so emphasis can wrap or nest around an atom but never split one: `_` and `*` inside a URL stay in it. A line starting with `#` is rendered as a styled heading row (dark bg, bold, uppercase, wide tracking) rather than a todo.
 
 ### Responsive breakpoints
 
