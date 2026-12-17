@@ -64,3 +64,30 @@ bun dev
 Open [http://localhost:3000](http://localhost:3000) to use the app.
 
 > **Note:** The git hooks directory (`.githooks/`) includes a pre-commit hook that rewrites private registry URLs in `bun.lock` to the public npm registry before each commit, ensuring CI/CD environments like Vercel can resolve packages.
+
+## Agent access via MCP
+
+The local `mk-todo` server uses the app's database directly. It runs over stdio without a web server or an open port. Enable it only for agents you trust to read and edit all tasks in that database.
+
+Install the app's development dependencies with `bun install --frozen-lockfile --ignore-scripts`. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in the app's ignored `.env.local`. Keep credentials out of MCP settings. Run `bun run mcp` from this directory, or configure a client with absolute paths as shown below.
+
+```json
+{
+  "mcpServers": {
+    "mk-todo": {
+      "command": "/absolute/path/to/bun",
+      "args": ["--cwd", "/absolute/path/to/personal/mk-todo", "mcp/stdio.ts"]
+    }
+  }
+}
+```
+
+| Tool | Example arguments | Behavior |
+| --- | --- | --- |
+| `list_destinations` | `{}` | Returns local today, tabs and list keys, including empty lists. |
+| `list_tasks` | `{"destination":"tomorrow"}` | Reads the day or list in display order. |
+| `search_tasks` | `{"query":"dentist"}` | Finds up to 20 matches across days and lists. Use at least two characters. |
+| `add_task` | `{"text":"Book dentist","destination":"2027-01-19"}` | Appends a task and returns its ID. |
+| `edit_task` | `{"id":"TASK_ID","completed":true}` | Changes text, completion, or both. Use `false` to reopen. |
+
+Omitting the destination uses today on the server's computer. For a named list, copy the exact `list:tabId:listId` key from `list_destinations`. For an edit, match the ID and location first. If a write times out, check whether it landed before retrying. The server exposes no delete tool. Refresh an open browser view to see external edits immediately.

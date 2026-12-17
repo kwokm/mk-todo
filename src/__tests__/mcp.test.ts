@@ -1,0 +1,74 @@
+// @vitest-environment node
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createServer } from "../../mcp/server";
+import { redis } from "@/lib/redis";
+
+vi.mock("@/lib/redis", () => ({
+  redis: { get: vi.fn(), pipeline: vi.fn(), zrange: vi.fn(), hgetall: vi.fn(), hset: vi.fn(), keys: vi.fn() },
+}));
+
+let client: Client;
+const call = (name: string, args: Record<string, unknown> = {}) =>
+  client.callTool({ name, arguments: args });
+const pipe = {
+  hset: vi.fn().mockReturnThis(), zadd: vi.fn().mockReturnThis(), exec: vi.fn().mockResolvedValue([]),
+};
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  vi.mocked(redis.pipeline).mockReturnValue(pipe as never);
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  client = new Client({ name: "test", version: "1" });
+  await createServer().connect(a);
+  await client.connect(b);
+});
+afterEach(async () => { await client.close(); });
+
+it("exposes only task and destination tools", async () => {
+  expect((await client.listTools()).tools.map(t => t.name).sort()).toEqual([
+    "add_task", "edit_task", "list_destinations", "list_tasks", "search_tasks",
+  ]);
+});
+
+it("uses the same day index as the app", async () => {
+  const result = await call("add_task", { text: "Water plants", destination: "2028-02-29" });
+  expect(result.isError).toBeFalsy();
+  expect(pipe.zadd).toHaveBeenCalledWith("day:2028-02-29", expect.objectContaining({ member: expect.any(String) }));
+});
+
+it("discovers and adds to an empty list", async () => {
+  const tabs = [{ id: "home", name: "Home" }];
+  const lists = [{ id: "food", tabId: "home", name: "Groceries" }];
+  vi.mocked(redis.get).mockImplementation(async key => key === "tabs" ? tabs : lists);
+  expect(JSON.stringify(await call("list_destinations"))).toContain("list:home:food");
+  expect((await call("add_task", { text: "Tea", destination: "list:home:food" })).isError).toBeFalsy();
+  expect(pipe.zadd).toHaveBeenCalledWith("list:home:food", expect.anything());
+});
+
+it.each(["2026-02-30", "list:home:missing", "not a day", ""])("refuses %s without creating a task", async destination => {
+  vi.mocked(redis.get).mockResolvedValue([]);
+  expect((await call("add_task", { text: "Tea", destination })).isError).toBe(true);
+  expect(pipe.hset).not.toHaveBeenCalled();
+});
+
+it("edits only supplied fields, including reopening", async () => {
+  vi.mocked(redis.hgetall).mockResolvedValue({ id: "t", text: "Tea", completed: true });
+  expect((await call("edit_task", { id: "t", completed: false })).isError).toBeFalsy();
+  expect(redis.hset).toHaveBeenCalledWith("todo:t", { completed: false, updatedAt: expect.any(String) });
+});
+
+it("does not write on invalid input or recreate a deleted task", async () => {
+  vi.mocked(redis.hgetall).mockResolvedValue(null);
+  for (const args of [{ id: "t" }, { id: "x:y", text: "X" }, { id: "t", text: " " }, { id: "gone", text: "X" }]) {
+    expect((await call("edit_task", args)).isError).toBe(true);
+  }
+  expect(redis.hset).not.toHaveBeenCalled();
+});
+
+it("keeps backend errors out of tool results", async () => {
+  vi.mocked(redis.zrange).mockRejectedValueOnce(new Error("private connection string"));
+  const result = await call("list_tasks");
+  expect(result.isError).toBe(true);
+  expect(JSON.stringify(result)).not.toContain("private connection");
+});
