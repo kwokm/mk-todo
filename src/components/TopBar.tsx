@@ -4,85 +4,59 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { CalendarDays, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
+import { cn } from "@/lib/utils";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Search,
+} from "lucide-react";
+
+const iconButton = "text-white/50 hover:text-white size-11";
 
 interface TopBarProps {
   currentStartDate: Date;
   onNavigate: (days: number) => void;
   onToday: () => void;
   onDateSelect: (date: Date) => void;
+  onSearch: () => void;
 }
 
-export function TopBar({ currentStartDate, onNavigate, onToday, onDateSelect }: TopBarProps) {
+export function TopBar({
+  currentStartDate,
+  onNavigate,
+  onToday,
+  onDateSelect,
+  onSearch,
+}: TopBarProps) {
   const [calendarOpen, setCalendarOpen] = useState(false);
   return (
     // 1fr / auto / 1fr keeps the logomark on the true center line however
     // wide the flanking controls are.
     <header className="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-t border-[#9333ea] bg-[#111] px-4">
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={onToday}
-        className="justify-self-start text-xs font-semibold tracking-wider text-white/70 hover:text-white"
-      >
-        TODAY
-      </Button>
-
-      <span className="text-sm font-bold uppercase tracking-wider">
-        <span className="text-[#9333ea]">MK-</span>
-        <span className="text-white">TODO</span>
-        <span className="text-red-500">*</span>
-      </span>
-
-      <div className="flex items-center gap-0.5 justify-self-end">
+      <div className="flex items-center gap-0.5 justify-self-start">
         <Button
           variant="ghost"
-          size="icon-xs"
-          onClick={() => onNavigate(-7)}
-          className="hidden text-white/50 hover:text-white md:inline-flex"
-          aria-label="Previous week"
+          size="sm"
+          onClick={onToday}
+          className="text-xs font-semibold tracking-wider text-white/70 hover:text-white h-11"
         >
-          <ChevronsLeft className="size-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={() => onNavigate(-1)}
-          className="text-white/50 hover:text-white"
-          aria-label="Previous day"
-        >
-          <ChevronLeft className="size-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={() => onNavigate(1)}
-          className="text-white/50 hover:text-white"
-          aria-label="Next day"
-        >
-          <ChevronRight className="size-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={() => onNavigate(7)}
-          className="hidden text-white/50 hover:text-white md:inline-flex"
-          aria-label="Next week"
-        >
-          <ChevronsRight className="size-4" />
+          TODAY
         </Button>
         <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
           <PopoverTrigger asChild>
             <Button
               variant="ghost"
               size="icon-xs"
-              className="ml-1 text-white/50 hover:text-white"
+              className={iconButton}
               aria-label="Pick a date"
             >
               <CalendarDays className="size-4" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-auto p-0">
+          <PopoverContent align="start" className="w-auto p-0">
             <Calendar
               mode="single"
               selected={currentStartDate}
@@ -99,6 +73,64 @@ export function TopBar({ currentStartDate, onNavigate, onToday, onDateSelect }: 
             />
           </PopoverContent>
         </Popover>
+      </div>
+
+      <span className="text-sm font-bold uppercase tracking-wider">
+        <span className="text-[#9333ea]">MK-</span>
+        <span className="text-white">TODO</span>
+        <span className="text-red-500">*</span>
+      </span>
+
+      {/* Touch targets bleed into the header padding so the glyphs keep
+          their edge and the cluster still fits its column at 360px. */}
+      <div className="flex items-center gap-0.5 justify-self-end max-lg:-mr-2.5 max-lg:gap-0">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => onNavigate(-7)}
+          className={cn(iconButton, "hidden md:inline-flex")}
+          aria-label="Previous week"
+        >
+          <ChevronsLeft className="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => onNavigate(-1)}
+          className={iconButton}
+          aria-label="Previous day"
+        >
+          <ChevronLeft className="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => onNavigate(1)}
+          className={iconButton}
+          aria-label="Next day"
+        >
+          <ChevronRight className="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => onNavigate(7)}
+          className={cn(iconButton, "hidden md:inline-flex")}
+          aria-label="Next week"
+        >
+          <ChevronsRight className="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={onSearch}
+          className={iconButton}
+          aria-label="Search"
+          aria-keyshortcuts="Meta+K Control+K"
+          aria-haspopup="dialog"
+        >
+          <Search className="size-4" />
+        </Button>
       </div>
     </header>
   );

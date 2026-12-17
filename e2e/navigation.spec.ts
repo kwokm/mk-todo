@@ -34,6 +34,24 @@ test.describe("Navigation", () => {
     await expect(page.getByRole("button", { name: "Pick a date" })).toBeVisible();
   });
 
+  test("touch layouts get 44px TopBar targets around a centred logomark", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === "desktop", "Touch layouts only");
+    const header = page.locator("header");
+    for (const button of await header.getByRole("button").all()) {
+      if (!(await button.isVisible())) continue;
+      const box = (await button.boundingBox())!;
+      const name =
+        (await button.getAttribute("aria-label")) ?? (await button.textContent()) ?? undefined;
+      expect(box.width, name).toBeGreaterThanOrEqual(44);
+      expect(box.height, name).toBeGreaterThanOrEqual(44);
+    }
+    const logo = (await header.getByText("MK-").locator("..").boundingBox())!;
+    const width = page.viewportSize()!.width;
+    expect(Math.abs(logo.x + logo.width / 2 - width / 2)).toBeLessThanOrEqual(1);
+  });
+
   test("opens calendar popover on date picker click", async ({ page }) => {
     await page.getByRole("button", { name: "Pick a date" }).click();
     // Calendar popover should appear

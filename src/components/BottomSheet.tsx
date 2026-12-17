@@ -1,17 +1,16 @@
 "use client";
 
-import { useState, useRef, useCallback, useEffect, type ReactNode } from "react";
+import { useState, useRef, useCallback, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+
+export type SnapPoint = "collapsed" | "half" | "full";
 
 interface BottomSheetProps {
   header: ReactNode;
   children: ReactNode;
-  /** Height the sheet covers at the bottom of the screen, as a CSS length,
-   *  so content behind it can stop short and stay scrollable into view. */
-  onInsetChange?: (inset: string) => void;
+  snap: SnapPoint;
+  onSnapChange: (snap: SnapPoint) => void;
 }
-
-type SnapPoint = "collapsed" | "half" | "full";
 
 const SNAP_HEIGHTS: Record<SnapPoint, number> = {
   collapsed: 80,
@@ -19,8 +18,19 @@ const SNAP_HEIGHTS: Record<SnapPoint, number> = {
   full: 90,
 };
 
-export function BottomSheet({ header, children, onInsetChange }: BottomSheetProps) {
-  const [snap, setSnap] = useState<SnapPoint>("half");
+/**
+ * Height the sheet covers at the bottom of the screen, as a CSS length, so
+ * content behind it can stop short and stay scrollable into view. Full mode
+ * sits behind a backdrop, so it keeps the half-height inset rather than
+ * squeezing the content behind to a sliver.
+ */
+export function sheetInset(snap: SnapPoint): string {
+  return snap === "collapsed"
+    ? `${SNAP_HEIGHTS.collapsed}px`
+    : `${SNAP_HEIGHTS.half}dvh`;
+}
+
+export function BottomSheet({ header, children, snap, onSnapChange }: BottomSheetProps) {
   // Live height while the handle is being dragged; null when settled on a snap.
   const [dragHeight, setDragHeight] = useState<number | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -28,17 +38,8 @@ export function BottomSheet({ header, children, onInsetChange }: BottomSheetProp
   const touchStartHeight = useRef(0);
   const didDrag = useRef(false);
 
-  const getHeight = useCallback(() => {
-    if (snap === "collapsed") return `${SNAP_HEIGHTS.collapsed}px`;
-    return `${SNAP_HEIGHTS[snap]}dvh`;
-  }, [snap]);
-
-  // Full mode sits behind a backdrop, so the content behind keeps the
-  // half-height inset instead of collapsing to a sliver.
-  useEffect(() => {
-    if (!onInsetChange) return;
-    onInsetChange(snap === "collapsed" ? `${SNAP_HEIGHTS.collapsed}px` : `${SNAP_HEIGHTS.half}dvh`);
-  }, [snap, onInsetChange]);
+  const height =
+    snap === "collapsed" ? `${SNAP_HEIGHTS.collapsed}px` : `${SNAP_HEIGHTS[snap]}dvh`;
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     touchStartY.current = e.touches[0].clientY;
@@ -56,29 +57,25 @@ export function BottomSheet({ header, children, onInsetChange }: BottomSheetProp
     if (dragHeight !== null) {
       const heightPercent = (dragHeight / window.innerHeight) * 100;
       if (heightPercent > 70) {
-        setSnap("full");
+        onSnapChange("full");
       } else if (heightPercent > 25) {
-        setSnap("half");
+        onSnapChange("half");
       } else {
-        setSnap("collapsed");
+        onSnapChange("collapsed");
       }
     }
     setDragHeight(null);
-  }, [dragHeight]);
+  }, [dragHeight, onSnapChange]);
 
   const handleTap = useCallback(() => {
     if (didDrag.current) return;
-    setSnap((prev) => {
-      if (prev === "collapsed") return "half";
-      if (prev === "half") return "full";
-      return "collapsed";
-    });
-  }, []);
+    onSnapChange(snap === "collapsed" ? "half" : snap === "half" ? "full" : "collapsed");
+  }, [snap, onSnapChange]);
 
   const style: React.CSSProperties =
     dragHeight !== null
       ? { height: `${dragHeight}px`, transition: "none" }
-      : { height: getHeight(), transition: "height 300ms cubic-bezier(0.16, 1, 0.3, 1)" };
+      : { height, transition: "height 300ms cubic-bezier(0.16, 1, 0.3, 1)" };
 
   const showBackdrop = snap === "full";
 
@@ -89,7 +86,7 @@ export function BottomSheet({ header, children, onInsetChange }: BottomSheetProp
           "fixed inset-0 z-30 bg-black/60 transition-opacity duration-300",
           showBackdrop ? "opacity-100" : "pointer-events-none opacity-0"
         )}
-        onClick={() => setSnap("collapsed")}
+        onClick={() => onSnapChange("collapsed")}
       />
       <div
         ref={sheetRef}

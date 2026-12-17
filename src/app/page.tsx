@@ -6,7 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { CalendarView } from "@/components/CalendarView";
 import { TabBar } from "@/components/TabBar";
 import { ListView, ListScrollControls } from "@/components/ListView";
-import { BottomSheet } from "@/components/BottomSheet";
+import { BottomSheet, sheetInset, type SnapPoint } from "@/components/BottomSheet";
 import { TodoDndProvider } from "@/components/TodoDndProvider";
 import { GlobalShortcuts } from "@/components/GlobalShortcuts";
 import { CommandPalette } from "@/components/CommandPalette";
@@ -28,7 +28,7 @@ export default function Home() {
   const updateTab = useUpdateTab();
   const deleteTab = useDeleteTab();
   const listScrollRef = useRef<HTMLDivElement | null>(null);
-  const [sheetInset, setSheetInset] = useState("45dvh");
+  const [sheetSnap, setSheetSnap] = useState<SnapPoint>("half");
 
   useEffect(() => {
     function handleSwipe(e: Event) {
@@ -41,6 +41,13 @@ export default function Home() {
 
   const resolvedActiveTabId = activeTabId || tabs[0]?.id || "";
 
+  // Bring a tab's lists into view; on mobile they live in the sheet,
+  // which may be collapsed.
+  function showTab(tabId: string) {
+    setActiveTabId(tabId);
+    setSheetSnap((snap) => (snap === "collapsed" ? "half" : snap));
+  }
+
   return (
     <div className="flex h-dvh flex-col bg-black text-white">
       <GlobalShortcuts
@@ -50,8 +57,10 @@ export default function Home() {
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
+        tabs={tabs}
+        onToday={() => setCurrentStartDate(new Date())}
         onNavigateDay={(date) => setCurrentStartDate(date)}
-        onNavigateList={(tabId) => setActiveTabId(tabId)}
+        onShowTab={showTab}
       />
       <TopBar
         currentStartDate={currentStartDate}
@@ -60,6 +69,7 @@ export default function Home() {
         }
         onToday={() => setCurrentStartDate(new Date())}
         onDateSelect={(date) => setCurrentStartDate(date)}
+        onSearch={() => setPaletteOpen(true)}
       />
 
       {/* One layout tree, one drag context. viewport is null until the
@@ -69,7 +79,7 @@ export default function Home() {
           <>
             <div
               className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#111] transition-[padding] duration-300 ease-out-expo motion-reduce:transition-none"
-              style={{ paddingBottom: sheetInset }}
+              style={{ paddingBottom: sheetInset(sheetSnap) }}
             >
               <div className="min-h-0 min-w-0 flex-1">
                 <CalendarView startDate={currentStartDate} />
@@ -77,7 +87,8 @@ export default function Home() {
             </div>
 
             <BottomSheet
-              onInsetChange={setSheetInset}
+              snap={sheetSnap}
+              onSnapChange={setSheetSnap}
               header={
                 <TabBar
                   tabs={tabs}

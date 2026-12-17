@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { addDays, formatDateKey } from "@/lib/utils";
 import { useMoveTodo } from "@/hooks/useTodos";
+import { newTodoToday } from "@/lib/new-todo";
 
 interface GlobalShortcutsProps {
   onOpenPalette: () => void;
@@ -43,17 +44,7 @@ export function GlobalShortcuts({ onOpenPalette, onToday }: GlobalShortcutsProps
 
       if (!meta && !e.altKey && e.key === "n") {
         e.preventDefault();
-        const detail = { handled: false };
-        window.dispatchEvent(new CustomEvent("mk:new-todo-today", { detail }));
-        if (!detail.handled) {
-          // Today isn't in view — navigate there, then retry after the slide.
-          onToday();
-          setTimeout(() => {
-            window.dispatchEvent(
-              new CustomEvent("mk:new-todo-today", { detail: { handled: false } })
-            );
-          }, 300);
-        }
+        newTodoToday(onToday);
         return;
       }
 

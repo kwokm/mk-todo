@@ -87,6 +87,7 @@ export function TabBar({
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
                 onDoubleClick={() => startEdit(tab)}
+                aria-current={active || undefined}
                 className={cn(
                   "shrink-0 px-3 py-2.5 text-xs font-medium uppercase tracking-wide transition-colors duration-150",
                   active ? "text-white" : "text-muted-foreground hover:text-white"

@@ -6,6 +6,7 @@ import { renderMarkdown } from "@/lib/markdown";
 import type { Todo } from "@/lib/types";
 import { Check, X, Undo2 } from "lucide-react";
 import { MoveToMenu } from "@/components/MoveToMenu";
+import { FLASH_TODO_EVENT, type FlashTodoDetail } from "@/lib/flash";
 
 interface TodoItemProps {
   todo: Todo;
@@ -37,19 +38,25 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     return () => clearTimeout(timer);
   }, [confirmingDelete]);
 
-  // Search palette lands here: scroll into view and flash.
+  // Search palette lands here: scroll into view and flash. A row inside the
+  // collapsed mobile sheet has no layout yet, so leave it for flashTodo's retry.
   useEffect(() => {
     function handleFlash(e: Event) {
-      if ((e as CustomEvent).detail?.id !== todo.id) return;
-      wrapperRef.current?.scrollIntoView({
-        behavior: "smooth",
+      const detail = (e as CustomEvent<FlashTodoDetail>).detail;
+      const el = wrapperRef.current;
+      if (detail?.id !== todo.id || detail.handled || !el) return;
+      if (el.getClientRects().length === 0) return;
+      detail.handled = true;
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
         block: "nearest",
         inline: "nearest",
       });
       setFlashing(true);
     }
-    window.addEventListener("mk:flash-todo", handleFlash);
-    return () => window.removeEventListener("mk:flash-todo", handleFlash);
+    window.addEventListener(FLASH_TODO_EVENT, handleFlash);
+    return () => window.removeEventListener(FLASH_TODO_EVENT, handleFlash);
   }, [todo.id]);
 
   useEffect(() => {

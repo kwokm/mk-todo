@@ -18,6 +18,7 @@ import type { Todo } from "@/lib/types";
 import { cn, formatDateKey } from "@/lib/utils";
 import { SortableTodoItem } from "@/components/SortableTodoItem";
 import { useViewport } from "@/hooks/useViewport";
+import { NEW_TODO_TODAY_EVENT } from "@/lib/new-todo";
 
 const LINE_HEIGHT = 32;
 
@@ -75,8 +76,8 @@ export function NotebookColumn({
       setActiveLineIndex(todos.length);
       setInputText("");
     }
-    window.addEventListener("mk:new-todo-today", handleNewTodo);
-    return () => window.removeEventListener("mk:new-todo-today", handleNewTodo);
+    window.addEventListener(NEW_TODO_TODAY_EVENT, handleNewTodo);
+    return () => window.removeEventListener(NEW_TODO_TODAY_EVENT, handleNewTodo);
   }, [containerId, todos.length]);
 
   // Drop target for todos dragged in from other days / lists — covers the

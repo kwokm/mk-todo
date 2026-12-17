@@ -15,7 +15,7 @@ test.describe("Desktop Layout", () => {
     // Calendar section should be visible
     await expect(page.locator(".font-heading").first()).toBeVisible();
     // Tab bar should be visible (desktop layout)
-    await expect(page.getByText("UNDERLYING")).toBeVisible();
+    await expect(page.getByText("UNDERLYING", { exact: true })).toBeVisible();
   });
 });
 
@@ -48,7 +48,7 @@ test.describe("Mobile Layout", () => {
   test("shows tabs in bottom sheet", async ({ page }) => {
     // The bottom sheet should contain tabs
     const sheet = page.locator(".rounded-t-xl");
-    await expect(sheet.getByText("UNDERLYING")).toBeVisible();
+    await expect(sheet.getByText("UNDERLYING", { exact: true })).toBeVisible();
   });
 });
 

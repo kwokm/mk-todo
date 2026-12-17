@@ -8,6 +8,7 @@ describe("TopBar", () => {
     onNavigate: vi.fn(),
     onToday: vi.fn(),
     onDateSelect: vi.fn(),
+    onSearch: vi.fn(),
   };
 
   it("renders the MK-TODO branding", () => {
@@ -49,6 +50,13 @@ describe("TopBar", () => {
     render(<TopBar {...defaultProps} onNavigate={onNavigate} />);
     await userEvent.click(screen.getByRole("button", { name: "Next week" }));
     expect(onNavigate).toHaveBeenCalledWith(7);
+  });
+
+  it("calls onSearch when the search button is clicked", async () => {
+    const onSearch = vi.fn();
+    render(<TopBar {...defaultProps} onSearch={onSearch} />);
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(onSearch).toHaveBeenCalled();
   });
 
   it("has a date picker button", () => {
