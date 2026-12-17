@@ -15,7 +15,7 @@ test("completing yesterday's task refreshes today's count without a reload", asy
     await page.goto("/");
     const { todos } = await (await initial).json();
     expect(todos.some((todo: { id: string }) => todo.id === id)).toBe(true);
-    const pill = page.getByRole("button", { name: /unfinished todos from earlier days/ });
+    const pill = page.getByRole("button", { name: /unfinished from earlier/ });
     await expect(pill).toHaveText(`${todos.length} unfinished from earlier`);
     await page.getByRole("button", { name: "Previous day" }).click();
     const row = page.locator(`[data-todo-id="${id}"]`).filter({ visible: true });

@@ -333,9 +333,13 @@ export function useMoveTodo() {
 
 export type RolloverTodo = Todo & { fromSource: string };
 
+type RolloverResponse = { todos: RolloverTodo[] };
+type TodosCache = DayTodosResponse | ListTodosResponse;
+type CacheSnapshot = [QueryKey, unknown][];
+
 /** Incomplete todos from the days before `todayKey` (14-day lookback). */
 export function useRolloverCandidates(todayKey: string) {
-  return useQuery<{ todos: RolloverTodo[] }>({
+  return useQuery<RolloverResponse>({
     queryKey: ["rollover", todayKey],
     queryFn: async () => {
       const res = await fetch(`/api/todos/rollover?before=${todayKey}`);
@@ -345,13 +349,52 @@ export function useRolloverCandidates(todayKey: string) {
   });
 }
 
+function restoreSnapshot(
+  queryClient: ReturnType<typeof useQueryClient>,
+  snapshot: CacheSnapshot | undefined
+) {
+  for (const [key, data] of snapshot ?? []) {
+    queryClient.setQueryData(key, data);
+  }
+}
+
+/** Drop `ids` from every cached rollover preview. */
+function removeFromRollover(
+  queryClient: ReturnType<typeof useQueryClient>,
+  ids: Set<string>
+) {
+  queryClient.setQueriesData<RolloverResponse>({ queryKey: ["rollover"] }, (old) =>
+    old ? { todos: old.todos.filter((t) => !ids.has(t.id)) } : old
+  );
+}
+
+/** Put `todo` back into every cached rollover preview, in day order. */
+function restoreToRollover(
+  queryClient: ReturnType<typeof useQueryClient>,
+  todo: RolloverTodo
+) {
+  queryClient.setQueriesData<RolloverResponse>({ queryKey: ["rollover"] }, (old) => {
+    if (!old || old.todos.some((t) => t.id === todo.id)) return old;
+    const todos = [...old.todos];
+    const at = todos.findIndex((t) => t.fromSource > todo.fromSource);
+    todos.splice(at === -1 ? todos.length : at, 0, { ...todo, completed: false });
+    return { todos };
+  });
+}
+
+/**
+ * Sweep any subset of rollover candidates into `toSource`. Optimistic: the
+ * rows leave the preview and their old days, and land at the end of the
+ * destination at once; everything rolls back if the server refuses.
+ */
 export function useSweepRollover() {
   const queryClient = useQueryClient();
 
   return useMutation<
     { success: boolean; moved: number },
     Error,
-    { todos: RolloverTodo[]; toSource: string }
+    { todos: RolloverTodo[]; toSource: string },
+    CacheSnapshot
   >({
     mutationFn: async ({ todos, toSource }) => {
       const res = await fetch("/api/todos/rollover", {
@@ -365,7 +408,59 @@ export function useSweepRollover() {
       if (!res.ok) throw new Error("Failed to roll todos over");
       return res.json();
     },
-    onSuccess: (_data, { todos, toSource }) => {
+    onMutate: async ({ todos, toSource }) => {
+      const ids = new Set(todos.map((t) => t.id));
+      const fromKeys = [...new Set(todos.map((t) => t.fromSource))].map(sourceToQueryKey);
+      const toKey = sourceToQueryKey(toSource);
+
+      await Promise.all(
+        [["rollover"], toKey, ...fromKeys].map((queryKey) =>
+          queryClient.cancelQueries({ queryKey })
+        )
+      );
+
+      const snapshot: CacheSnapshot = [
+        ...queryClient.getQueriesData({ queryKey: ["rollover"] }),
+        ...[toKey, ...fromKeys].map(
+          (key) => [key, queryClient.getQueryData(key)] as [QueryKey, unknown]
+        ),
+      ];
+
+      removeFromRollover(queryClient, ids);
+      for (const key of fromKeys) {
+        queryClient.setQueryData<TodosCache>(key, (old) =>
+          old ? { ...old, todos: old.todos.filter((t) => !ids.has(t.id)) } : old
+        );
+      }
+      queryClient.setQueryData<TodosCache>(toKey, (old) => {
+        if (!old) return old;
+        const present = new Set(old.todos.map((t) => t.id));
+        const arriving = todos
+          .filter((t) => !present.has(t.id))
+          .map(({ id, text, completed, createdAt, updatedAt }): Todo => ({
+            id,
+            text,
+            completed,
+            createdAt,
+            updatedAt,
+          }));
+        return { ...old, todos: [...old.todos, ...arriving] };
+      });
+
+      return snapshot;
+    },
+    onSuccess: ({ moved }) => {
+      if (!moved) {
+        toast.info("Already completed, moved, or deleted elsewhere");
+        return;
+      }
+      toast.success(`Moved ${moved} unfinished ${moved === 1 ? "todo" : "todos"} to today`);
+    },
+    onError: (_err, _vars, snapshot) => {
+      restoreSnapshot(queryClient, snapshot);
+      toast.error("Failed to roll todos over");
+    },
+    onSettled: (_data, _err, { todos, toSource }) => {
       const affected = new Set(todos.map((t) => t.fromSource));
       affected.add(toSource);
       for (const source of affected) {
@@ -373,8 +468,63 @@ export function useSweepRollover() {
       }
       queryClient.invalidateQueries({ queryKey: ["rollover"] });
     },
-    onError: () => {
-      toast.error("Failed to roll todos over");
+  });
+}
+
+/**
+ * Check a rollover candidate off (or back on) where it lives. The preview
+ * drops or regains the row at once, so the pill count never lags.
+ */
+export function useCompleteRolloverTodo() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    Todo,
+    Error,
+    { todo: RolloverTodo; completed: boolean },
+    CacheSnapshot
+  >({
+    mutationFn: async ({ todo, completed }) => {
+      const res = await fetch(`/api/todos/${todo.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ completed }),
+      });
+      if (!res.ok) throw new Error("Failed to update todo");
+      return res.json();
+    },
+    onMutate: async ({ todo, completed }) => {
+      const dayKey = sourceToQueryKey(todo.fromSource);
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ["rollover"] }),
+        queryClient.cancelQueries({ queryKey: dayKey }),
+      ]);
+
+      const snapshot: CacheSnapshot = [
+        ...queryClient.getQueriesData({ queryKey: ["rollover"] }),
+        [dayKey, queryClient.getQueryData(dayKey)],
+      ];
+
+      if (completed) removeFromRollover(queryClient, new Set([todo.id]));
+      else restoreToRollover(queryClient, todo);
+      queryClient.setQueryData<TodosCache>(dayKey, (old) =>
+        old
+          ? {
+              ...old,
+              todos: old.todos.map((t) => (t.id === todo.id ? { ...t, completed } : t)),
+            }
+          : old
+      );
+
+      return snapshot;
+    },
+    onError: (_err, _vars, snapshot) => {
+      restoreSnapshot(queryClient, snapshot);
+      toast.error("Failed to update todo");
+    },
+    onSettled: (_data, _err, { todo }) => {
+      queryClient.invalidateQueries({ queryKey: sourceToQueryKey(todo.fromSource) });
+      queryClient.invalidateQueries({ queryKey: ["rollover"] });
     },
   });
 }

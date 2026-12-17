@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { redis } from "@/lib/redis";
-import { isValidDateKey, isValidId, isValidSourceKey } from "@/lib/validation";
+import { isValidDateKey, isValidId } from "@/lib/validation";
 import type { Todo } from "@/lib/types";
 
 const LOOKBACK_DAYS = 14;
@@ -68,31 +68,43 @@ export async function GET(req: Request) {
  * todos into toSource, appended in the order provided.
  */
 export async function POST(req: Request) {
-  const { moves, toSource } = (await req.json()) as {
-    moves: { todoId: string; fromSource: string }[];
-    toSource: string;
-  };
-
-  if (!isValidSourceKey(toSource)) {
+  const { moves, toSource } = (await req.json().catch(() => null)) ?? {};
+  if (typeof toSource !== "string" || !/^day:\d{4}-\d{2}-\d{2}$/.test(toSource) ||
+      !Number.isFinite(Date.parse(toSource.slice(4)))) {
     return NextResponse.json({ error: "Invalid toSource" }, { status: 400 });
   }
+
+  const days = new Set(priorDateKeys(toSource.slice(4), LOOKBACK_DAYS).map((d) => `day:${d}`));
   if (
     !Array.isArray(moves) ||
     !moves.length ||
-    !moves.every(
-      (m) => isValidId(m.todoId) && isValidSourceKey(m.fromSource)
-    )
+    !moves.every((m) => isValidId(m?.todoId) && days.has(m.fromSource))
   ) {
     return NextResponse.json({ error: "Invalid moves" }, { status: 400 });
   }
 
-  const now = Date.now();
-  const pipeline = redis.pipeline();
-  moves.forEach(({ todoId, fromSource }, i) => {
-    pipeline.zrem(fromSource, todoId);
-    pipeline.zadd(toSource, { score: now + i, member: todoId });
-  });
-  await pipeline.exec();
-
-  return NextResponse.json({ success: true, moved: moves.length });
+  // Check membership and eligibility in the same operation that moves the
+  // tasks. A preview may have been open while another client edited them.
+  const moved = await redis.eval<string[], number>(
+    `
+    local target = KEYS[1]
+    local tail = redis.call("ZRANGE", target, -1, -1, "WITHSCORES")
+    local score = math.max(tonumber(ARGV[1]), tonumber(tail[2] or 0) + 1)
+    local moved = 0
+    for i = 2, #KEYS do
+      local source, id = KEYS[i], ARGV[i]
+      local task = redis.call("HMGET", "todo:" .. id, "text", "completed")
+      if task[1] and string.sub(task[1], 1, 2) ~= "# " and task[2] == "false"
+          and not redis.call("ZSCORE", target, id)
+          and redis.call("ZREM", source, id) == 1 then
+        redis.call("ZADD", target, score + moved, id)
+        moved = moved + 1
+      end
+    end
+    return moved
+    `,
+    [toSource, ...moves.map((m) => m.fromSource)],
+    [String(Date.now()), ...moves.map((m) => m.todoId)]
+  );
+  return NextResponse.json({ success: true, moved });
 }

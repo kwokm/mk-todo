@@ -2,7 +2,7 @@ import { vi, describe, it, expect, beforeEach } from "vitest";
 
 const { mockRedis } = vi.hoisted(() => ({
   mockRedis: {
-    zrange: vi.fn(),
+    eval: vi.fn(),
     pipeline: vi.fn(),
   },
 }));
@@ -65,29 +65,29 @@ describe("GET /api/todos/rollover", () => {
 describe("POST /api/todos/rollover", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("sweeps each todo out of its day and into the target", async () => {
-    const pipe = createPipeline([]);
-    mockRedis.pipeline.mockReturnValue(pipe);
-
-    const res = await POST(
-      new Request("http://localhost", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          moves: [
-            { todoId: "t1", fromSource: "day:2026-08-04" },
-            { todoId: "t2", fromSource: "day:2026-08-05" },
-          ],
-          toSource: "day:2026-08-06",
-        }),
-      })
-    );
-    const data = await res.json();
-    expect(data.moved).toBe(2);
-    expect(pipe.zrem).toHaveBeenCalledWith("day:2026-08-04", "t1");
-    expect(pipe.zrem).toHaveBeenCalledWith("day:2026-08-05", "t2");
-    expect(pipe.zadd).toHaveBeenCalledTimes(2);
+  it("reports only the moves accepted by Redis", async () => {
+    mockRedis.eval.mockResolvedValueOnce(1);
+    const moves = [
+      { todoId: "t1", fromSource: "day:2026-08-04" },
+      { todoId: "t2", fromSource: "day:2026-08-05" },
+    ];
+    const res = await POST(new Request("http://localhost", {
+      method: "POST",
+      body: JSON.stringify({ moves, toSource: "day:2026-08-06" }),
+    }));
+    expect((await res.json()).moved).toBe(1);
   });
+
+  it.each(["day:2026-08-06", "day:2026-07-01", "list:a:b", null])(
+    "rejects sources outside the preview (%s)", async (fromSource) => {
+      const res = await POST(new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({ moves: [{ todoId: "t1", fromSource }], toSource: "day:2026-08-06" }),
+      }));
+      expect(res.status).toBe(400);
+      expect(mockRedis.eval).not.toHaveBeenCalled();
+    }
+  );
 
   it("rejects an empty moves list", async () => {
     const res = await POST(
