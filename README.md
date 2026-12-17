@@ -34,6 +34,10 @@ A personally optimized todo list and productivity engine — built around a note
 - Smooth transitions: slide animations, fade-in/out, scale pop on complete, collapse on delete
 - Respects `prefers-reduced-motion`
 
+## Proposing feature changes
+
+When proposing a feature or behavior change, consider whether agents should have the same capability through MCP. Include any recommended changes to tools, documentation, and shared agent skills alongside the feature proposal.
+
 ## Tech Stack
 
 | Layer | Choice |
