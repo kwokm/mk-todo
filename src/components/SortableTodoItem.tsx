@@ -4,13 +4,13 @@ import { useState, useCallback } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { TodoItem } from "./TodoItem";
-import type { Todo } from "@/lib/types";
+import type { TaskChanges, Todo } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface SortableTodoItemProps {
   todo: Todo;
   source: string;
-  onUpdate: (id: string, updates: { text?: string; completed?: boolean }) => void;
+  onUpdate: (id: string, updates: TaskChanges) => void;
   onDelete: (id: string) => void;
 }
 

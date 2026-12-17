@@ -14,8 +14,10 @@ import {
   SortableContext,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import type { Todo } from "@/lib/types";
+import type { TaskChanges, Todo } from "@/lib/types";
 import { cn, formatDateKey } from "@/lib/utils";
+import { TaskInput } from "./TaskOptions";
+import { displayTodos, parseTitle } from "@/lib/task-state";
 import { SortableTodoItem } from "@/components/SortableTodoItem";
 import { useViewport } from "@/hooks/useViewport";
 import { NEW_TODO_TODAY_EVENT } from "@/lib/new-todo";
@@ -29,13 +31,13 @@ interface NotebookColumnProps {
   emptyLines?: number;
   notebookClassName?: string;
   onCreateTodo: (text: string) => void;
-  onUpdateTodo: (id: string, updates: { text?: string; completed?: boolean }) => void;
+  onUpdateTodo: (id: string, updates: TaskChanges) => void;
   onDeleteTodo: (id: string) => void;
 }
 
 export function NotebookColumn({
   header,
-  todos,
+  todos: manualTodos,
   containerId,
   emptyLines: emptyLinesProp,
   notebookClassName,
@@ -44,6 +46,7 @@ export function NotebookColumn({
   onDeleteTodo,
 }: NotebookColumnProps) {
   const viewport = useViewport();
+  const todos = displayTodos(manualTodos);
   const minLines = viewport === "mobile" ? 20 : 13;
   // Always leave two blank lines under the last todo, even on long days.
   const emptyLines = emptyLinesProp ?? Math.max(minLines - todos.length, 2);
@@ -104,6 +107,7 @@ export function NotebookColumn({
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter" && inputText.trim()) {
+      if (!parseTitle(inputText).text) return;
       onCreateTodo(inputText.trim());
       setInputText("");
       setActiveLineIndex(activeLine !== null ? activeLine + 1 : null);
@@ -116,7 +120,7 @@ export function NotebookColumn({
   }
 
   function handleBlur() {
-    if (inputText.trim()) {
+    if (parseTitle(inputText).text) {
       onCreateTodo(inputText.trim());
     }
     setActiveLineIndex(null);
@@ -188,11 +192,12 @@ export function NotebookColumn({
               onClick={() => handleLineClick(lineIndex)}
             >
               {isActive ? (
-                <input
+                <TaskInput
+                  aria-label="New task"
                   ref={inputRef}
                   type="text"
                   value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
+                  onValueChange={setInputText}
                   onKeyDown={handleKeyDown}
                   onBlur={handleBlur}
                   className="h-full w-full bg-transparent px-1 text-[15px] text-white/90 outline-none"

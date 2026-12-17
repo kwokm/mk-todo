@@ -31,6 +31,7 @@ export function editTitle(todo: Todo) {
 // A removed marker is an explicit clear in the editor. API title edits
 // without markers leave the task's existing states alone.
 export function titleChanges(todo: Todo, value: string): TaskChanges {
+  if (value.trim() === editTitle(todo)) return {};
   const { text, priority = null, focused = false } = parseTitle(value);
   const changes: TaskChanges = {};
   if (!text) return changes;

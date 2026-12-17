@@ -156,3 +156,37 @@ describe("TodoItem", () => {
     vi.useRealTimers();
   });
 });
+
+describe("priority and focus", () => {
+  it("edits markers at the front, and removes only the cleared state", async () => {
+    const onUpdate = vi.fn();
+    render(<TodoItem todo={{...baseTodo, priority: 1, focused: true}} onUpdate={onUpdate} onDelete={vi.fn()} />);
+    await userEvent.click(screen.getByText("Buy groceries"));
+    const input = screen.getByRole("textbox");
+    expect(input).toHaveValue("!1 !now Buy groceries");
+    await userEvent.clear(input);
+    await userEvent.type(input, "Buy groceries !1{Enter}");
+    expect(onUpdate).toHaveBeenCalledWith("t1", {focused:false});
+  });
+
+  it("offers state choices with their shortcuts", async () => {
+    const onUpdate = vi.fn();
+    render(<TodoItem todo={baseTodo} onUpdate={onUpdate} onDelete={vi.fn()} />);
+    const trigger = screen.getByRole("button", { name: /priority and focus/i });
+    await userEvent.click(trigger);
+    expect(screen.getByText("!now")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", {name:/High/}));
+    expect(onUpdate).toHaveBeenCalledWith("t1", {priority:1});
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole("button", {name:/Focus now/}));
+    expect(onUpdate).toHaveBeenLastCalledWith("t1", {focused:true});
+  });
+
+  it("shows shortcut choices on ! while editing", async () => {
+    render(<TodoItem todo={baseTodo} onUpdate={vi.fn()} onDelete={vi.fn()} />);
+    await userEvent.click(screen.getByText("Buy groceries"));
+    await userEvent.keyboard("{End} !");
+    expect(await screen.findByText("High")).toBeVisible();
+    expect(screen.getByText("!now")).toBeVisible();
+  });
+});

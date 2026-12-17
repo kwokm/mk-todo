@@ -1,0 +1,120 @@
+import { expect, test, type APIRequestContext } from "@playwright/test";
+
+async function clean(request: APIRequestContext, date: string, marker: string) {
+  const path = `/api/todos/day/${date}`;
+  const { todos } = await (await request.get(path)).json();
+  for (const task of todos) {
+    if (!task.text.includes(marker)) continue;
+    const deleted = await request.delete(`/api/todos/${task.id}`, { data: { source: `day:${date}` } });
+    expect(deleted.ok()).toBe(true);
+  }
+}
+
+test("inline shortcuts, priority choices, canonical editing and clearing", async ({ page }, info) => {
+  const date = {desktop:"2094-02-11", tablet:"2094-03-11", mobile:"2094-04-11"}[info.project.name]!;
+  const marker = crypto.randomUUID().slice(0, 8);
+  await page.clock.setFixedTime(new Date(`${date}T12:00:00`));
+  const path = `/api/todos/day/${date}`;
+  const column = page.locator(`[data-container-id="day:${date}"]`);
+  const rows = column.locator("[data-todo-id]").filter({hasText:marker});
+  try {
+    expect((await page.request.post(path, {data:{text:`Later ${marker}`}})).ok()).toBe(true);
+    await page.goto("/");
+    await column.locator(".empty-line").first().click();
+    const input = page.getByLabel("New task");
+    await input.fill(`First ${marker} !`);
+    const high = page.getByRole("option", {name:/High/});
+    await expect(high).toBeVisible();
+    if (info.project.name === "mobile") await high.tap();
+    else await high.click();
+    await expect(input).toHaveValue(`First ${marker} !1 `);
+    const created = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith(path));
+    await input.press("Enter");
+    const task = await (await created).json();
+    await expect(rows.first()).toHaveAttribute("data-todo-id", task.id);
+    await expect(rows.first()).toHaveAttribute("data-priority", "1");
+    await input.press("Escape");
+    await rows.first().getByText(`First ${marker}`).click();
+    const edit = page.getByLabel("Edit task");
+    await expect(edit).toHaveValue(`!1 First ${marker}`);
+    await edit.fill(`First !2 ${marker}`);
+    const changed = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(task.id));
+    await edit.blur();
+    expect((await (await changed).json()).priority).toBe(2);
+    await rows.first().getByRole("button", {name:/Priority and focus/}).click();
+    const cleared = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(task.id));
+    await page.getByRole("button",{name:"No priority"}).click();
+    expect((await (await cleared).json()).priority).toBeNull();
+    await page.reload();
+    await expect(rows.first()).toContainText(`Later ${marker}`);
+  } finally {
+    await clean(page.request,date,marker);
+  }
+});
+
+// Run serially against a local build with a throwaway MCP token. Never
+// displace an existing focus, including when using the main database.
+test("MCP and browser share the same global focus and priority", async ({ page }, info) => {
+  const token = process.env.MK_TODO_TEST_TOKEN;
+  test.skip(!token, "Needs a local authenticated MCP build");
+  const date = "2094-08-11";
+  const marker = crypto.randomUUID().slice(0, 8);
+  async function call(name: string, args: object = {}) {
+    const res = await page.request.post("http://127.0.0.1:3109/api/mcp", {
+      headers: {Authorization: `Bearer ${token}`, Accept: "application/json, text/event-stream"},
+      data: {jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}},
+    });
+    expect(res.ok()).toBe(true);
+    const { result } = await res.json();
+    expect(result.isError).toBeFalsy();
+    return JSON.parse(result.content[0].text);
+  }
+  const options = await call("list_destinations");
+  test.skip(!!options.currentFocus, "Preserve current focus");
+  await page.clock.setFixedTime(new Date(`${date}T12:00:00`));
+  const column = page.locator(`[data-container-id="day:${date}"]`);
+  try {
+    const first = await call("add_task",{text:`First ${marker}`,destination:date,priority:1});
+    const second = await call("add_task",{text:`Second ${marker}`,destination:date,priority:3,focused:true});
+    await page.goto("/");
+    const row = (id:string) => column.locator(`[data-todo-id="${id}"]`);
+    await expect(column.locator("[data-todo-id]").first()).toHaveAttribute("data-todo-id",second.id);
+    await expect(row(second.id)).toHaveAttribute("data-focused","true");
+    await row(first.id).getByRole("button",{name:/Priority and focus/}).click();
+    const changed = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(first.id));
+    const choose = page.getByRole("button",{name:/Focus now/});
+    if (info.project.name === "mobile") await choose.tap();
+    else await choose.click();
+    expect((await (await changed).json()).focused).toBe(true);
+    await expect(row(second.id)).not.toHaveAttribute("data-focused","true");
+    expect((await call("list_destinations")).currentFocus.id).toBe(first.id);
+    const updated = await call("edit_task",{id:first.id,text:`Revised ${marker}`});
+    expect(updated).toMatchObject({focused:true, priority:1});
+    const hits = await call("search_tasks",{query:marker});
+    expect(hits.results.find((t:{id:string}) => t.id === first.id)).toMatchObject({focused:true,priority:1});
+    expect((await call("edit_task",{id:first.id,completed:true})).focused).toBe(false);
+    expect((await call("list_destinations")).currentFocus).toBeNull();
+    expect((await call("edit_task",{id:second.id,priority:null})).priority).toBeNull();
+    await page.reload();
+    await expect(row(second.id)).not.toHaveAttribute("data-priority");
+    await expect(row(first.id).getByRole("button",{name:"Mark incomplete"})).toBeVisible();
+
+    // Lift a task by typing, then transfer focus to a different destination.
+    await row(second.id).getByText(`Second ${marker}`).click();
+    const input = page.getByLabel("Edit task");
+    await input.fill(`Second ${marker} !`);
+    await input.press("ArrowDown");
+    await input.press("Enter");
+    await expect(input).toHaveValue(`Second ${marker} !now `);
+    const typed = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(second.id));
+    await input.press("Enter");
+    expect((await (await typed).json()).focused).toBe(true);
+    const next = await call("add_task",{text:`Other ${marker}`,destination:"2094-08-12",focused:true});
+    expect((await call("list_destinations")).currentFocus.id).toBe(next.id);
+    const day = await call("list_tasks",{destination:date});
+    expect(day.todos.find((t:{id:string}) => t.id === second.id).focused).toBe(false);
+  } finally {
+    await clean(page.request,"2094-08-12",marker);
+    await clean(page.request,date,marker);
+  }
+});

@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useRef, useEffect, type KeyboardEvent } from "react";
+import { TaskInput, TaskOptions } from "./TaskOptions";
+import { editTitle, titleChanges } from "@/lib/task-state";
 import { cn } from "@/lib/utils";
 import { renderMarkdown } from "@/lib/markdown";
-import type { Todo } from "@/lib/types";
+import type { TaskChanges, Todo } from "@/lib/types";
 import { Check, X, Undo2 } from "lucide-react";
 import { MoveToMenu } from "@/components/MoveToMenu";
 import { FLASH_TODO_EVENT, type FlashTodoDetail } from "@/lib/flash";
@@ -11,7 +13,7 @@ import { FLASH_TODO_EVENT, type FlashTodoDetail } from "@/lib/flash";
 interface TodoItemProps {
   todo: Todo;
   source?: string;
-  onUpdate: (id: string, updates: { text?: string; completed?: boolean }) => void;
+  onUpdate: (id: string, updates: TaskChanges) => void;
   onDelete: (id: string) => void;
 }
 
@@ -66,20 +68,18 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   }, [flashing]);
 
   function startEdit() {
-    setEditText(todo.text);
+    setEditText(editTitle(todo));
     setEditing(true);
   }
 
   function saveEdit() {
-    const trimmed = editText.trim();
-    if (trimmed && trimmed !== todo.text) {
-      onUpdate(todo.id, { text: trimmed });
-    }
+    const changes = titleChanges(todo, editText);
+    if (Object.keys(changes).length) onUpdate(todo.id, changes);
     setEditing(false);
   }
 
   function cancelEdit() {
-    setEditText(todo.text);
+    setEditText(editTitle(todo));
     setEditing(false);
   }
 
@@ -101,6 +101,9 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
 
   const actions = (
     <>
+      {!editing && !isHeader && (
+        <TaskOptions todo={todo} change={changes => onUpdate(todo.id, changes)} />
+      )}
       {source && <MoveToMenu todoId={todo.id} source={source} />}
       {confirmingDelete ? (
         <div className="flex shrink-0 items-center overflow-hidden rounded-md ring-1 ring-white/10">
@@ -141,11 +144,16 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       ref={wrapperRef}
       data-todo-id={todo.id}
       data-todo-source={source}
+      data-focused={todo.focused || undefined}
+      data-priority={todo.priority ?? undefined}
       className={cn("group min-w-0", flashing && "animate-flash")}
     >
       {/* One line is 32px (4px + 24px leading + 4px). Long text wraps and the
           row grows with it; controls stay centred on the first line. */}
-      <div className="flex min-h-8 items-start gap-1 overflow-hidden px-1 transition-colors duration-150 hover:bg-[#111]">
+      <div className={cn(
+        "flex min-h-8 items-start gap-1 overflow-hidden px-1 transition-colors duration-150 pointer-coarse:py-1.5",
+        todo.focused ? "bg-purple-500/15 shadow-[inset_3px_0_0_#c084fc]" : "hover:bg-[#111]"
+      )}>
         <button
           type="button"
           onClick={() => {
@@ -167,14 +175,16 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
         </button>
 
         {editing ? (
-          <input
+          <TaskInput
+            aria-label="Edit task"
+            completed={todo.completed}
             ref={inputRef}
             type="text"
             value={editText}
-            onChange={(e) => setEditText(e.target.value)}
+            onValueChange={setEditText}
             onKeyDown={handleKeyDown}
             onBlur={saveEdit}
-            className="min-w-0 flex-1 bg-transparent px-1 py-1 text-[15px] leading-6 text-white/90 outline-none"
+            className="min-w-0 flex-1 bg-transparent px-1 py-1 text-[15px] leading-6 text-white/90 outline-none focus-visible:ring-1 focus-visible:ring-purple-400"
           />
         ) : isHeader ? (
           <span
@@ -188,6 +198,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             onClick={startEdit}
             className={cn(
               "min-w-0 flex-1 cursor-text break-words px-1 py-1 text-[15px] leading-6 text-white/90",
+              todo.focused && "font-bold text-white",
               todo.completed && "text-muted-foreground line-through opacity-50"
             )}
           >
@@ -195,7 +206,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           </span>
         )}
 
-        <div className="mt-1.5 flex shrink-0 items-center gap-1">{actions}</div>
+        <div className="flex h-8 shrink-0 items-center gap-1">{actions}</div>
       </div>
     </div>
   );

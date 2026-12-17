@@ -13,6 +13,7 @@ import {
   Rows3,
   type LucideIcon,
 } from "lucide-react";
+import { PriorityNumber } from "./TaskOptions";
 import { searchDate } from "@/lib/search-date";
 import { cn } from "@/lib/utils";
 import type { Tab, Todo } from "@/lib/types";
@@ -306,9 +307,11 @@ function PaletteBody({
                 : "text-white/15"
           )}
         />
+        {item.kind === "todo" && <PriorityNumber priority={item.result.priority} />}
         <span
           className={cn(
             "min-w-0 flex-1 truncate text-sm text-white/90",
+            item.kind === "todo" && item.result.focused && "font-bold text-purple-300",
             done && "text-muted-foreground line-through"
           )}
         >

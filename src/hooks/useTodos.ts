@@ -2,7 +2,9 @@
 
 import { useQuery, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { parseTitle } from "@/lib/task-state";
 import type {
+  TaskChanges,
   Todo,
   DayTodosResponse,
   ListTodosResponse,
@@ -11,8 +13,9 @@ import type {
 export function useDayTodos(date: string) {
   return useQuery<DayTodosResponse>({
     queryKey: ["dayTodos", date],
+    refetchOnWindowFocus: "always",
     queryFn: async () => {
-      const res = await fetch(`/api/todos/day/${date}`);
+      const res = await fetch(`/api/todos/day/${date}?order=manual`);
       if (!res.ok) throw new Error("Failed to fetch day todos");
       return res.json();
     },
@@ -22,12 +25,29 @@ export function useDayTodos(date: string) {
 export function useListTodos(tabId: string, listId: string) {
   return useQuery<ListTodosResponse>({
     queryKey: ["listTodos", tabId, listId],
+    refetchOnWindowFocus: "always",
     queryFn: async () => {
-      const res = await fetch(`/api/todos/list/${tabId}/${listId}`);
+      const res = await fetch(`/api/todos/list/${tabId}/${listId}?order=manual`);
       if (!res.ok) throw new Error("Failed to fetch list todos");
       return res.json();
     },
   });
+}
+
+// Only the previously focused columns need refreshing after a switch.
+function releaseFocus(client: ReturnType<typeof useQueryClient>, id: string) {
+  const changed: QueryKey[] = [];
+  for (const name of ["dayTodos", "listTodos", "rollover"]) {
+    for (const [key, data] of client.getQueriesData<{ todos: Todo[] }>({ queryKey: [name] })) {
+      if (!data?.todos?.some(t => t.focused && t.id !== id)) continue;
+      changed.push(key);
+      client.setQueryData(key, {
+        ...data,
+        todos: data.todos.map(t => t.focused && t.id !== id ? { ...t, focused: false } : t),
+      });
+    }
+  }
+  return changed;
 }
 
 type CreateTodoArgs = {
@@ -41,6 +61,7 @@ type CreateTodoContext = {
   queryKey: QueryKey;
   snapshot: DayTodosResponse | ListTodosResponse | undefined;
   tempId: string;
+  released: QueryKey[];
 };
 
 export function useCreateTodo() {
@@ -75,22 +96,22 @@ export function useCreateTodo() {
 
       const tempId = `temp-${Date.now()}`;
       const now = new Date().toISOString();
+      const parsed = parseTitle(text);
+      const released = parsed.focused ? releaseFocus(queryClient, tempId) : [];
       const optimisticTodo: Todo = {
         id: tempId,
-        text,
+        ...parsed,
         completed: false,
         createdAt: now,
         updatedAt: now,
       };
 
-      if (snapshot) {
-        queryClient.setQueryData(queryKey, {
-          ...snapshot,
-          todos: [...snapshot.todos, optimisticTodo],
-        });
-      }
+      queryClient.setQueryData<TodosCache>(queryKey, old => old && ({
+        ...old,
+        todos: [...old.todos, optimisticTodo],
+      }));
 
-      return { queryKey, snapshot, tempId };
+      return { queryKey, snapshot, tempId, released };
     },
     onError: (_err, _vars, context) => {
       if (context?.snapshot) {
@@ -100,20 +121,19 @@ export function useCreateTodo() {
     },
     onSettled: (_data, _err, _vars, context) => {
       if (context?.queryKey) {
-        invalidateTodos(queryClient, context.queryKey);
+        invalidateTodos(queryClient, context.queryKey, ...(context.released ?? []));
       }
     },
   });
 }
 
-type UpdateTodoArgs = {
+type UpdateTodoArgs = TaskChanges & {
   id: string;
   source: string;
-  text?: string;
-  completed?: boolean;
 };
 
 type ScopedContext = {
+  released?: QueryKey[];
   queryKey: QueryKey;
   snapshot: DayTodosResponse | ListTodosResponse | undefined;
 };
@@ -134,6 +154,7 @@ function invalidateTodos(
   queryClient: ReturnType<typeof useQueryClient>,
   ...queryKeys: QueryKey[]
 ) {
+  queryClient.invalidateQueries({ queryKey: ["search"] });
   for (const queryKey of queryKeys) {
     queryClient.invalidateQueries({ queryKey });
   }
@@ -152,11 +173,11 @@ export function useUpdateTodo() {
   const queryClient = useQueryClient();
 
   return useMutation<Todo, Error, UpdateTodoArgs, ScopedContext>({
-    mutationFn: async ({ id, text, completed }) => {
+    mutationFn: async ({ id, text, completed, priority, focused }) => {
       const res = await fetch(`/api/todos/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, completed }),
+        body: JSON.stringify({ text, completed, priority, focused }),
       });
       if (!res.ok) throw new Error("Failed to update todo");
       return res.json();
@@ -169,16 +190,13 @@ export function useUpdateTodo() {
         DayTodosResponse | ListTodosResponse
       >(queryKey);
 
-      if (snapshot) {
-        queryClient.setQueryData(queryKey, {
-          ...snapshot,
-          todos: snapshot.todos.map((t) =>
-            t.id === id ? { ...t, ...updates } : t
-          ),
-        });
-      }
-
-      return { queryKey, snapshot };
+      const released = updates.focused ? releaseFocus(queryClient, id) : [];
+      if (updates.completed) updates.focused = false;
+      queryClient.setQueryData<TodosCache>(queryKey, old => old && ({
+        ...old,
+        todos: old.todos.map(t => t.id === id ? { ...t, ...updates } : t),
+      }));
+      return { queryKey, snapshot, released };
     },
     onError: (_err, _vars, context) => {
       if (context?.snapshot) {
@@ -188,7 +206,7 @@ export function useUpdateTodo() {
     },
     onSettled: (_data, _err, _vars, context) => {
       if (context?.queryKey) {
-        invalidateTodos(queryClient, context.queryKey);
+        invalidateTodos(queryClient, context.queryKey, ...(context.released ?? []));
       }
     },
   });
@@ -407,6 +425,7 @@ function offerUndo(
 export function useRolloverCandidates(todayKey: string) {
   return useQuery<RolloverResponse>({
     queryKey: ["rollover", todayKey],
+    refetchOnWindowFocus: "always",
     queryFn: async () => {
       const res = await fetch(`/api/todos/rollover?before=${todayKey}`);
       if (!res.ok) throw new Error("Failed to fetch rollover candidates");
@@ -494,12 +513,8 @@ export function useSweepRollover() {
         const present = new Set(old.todos.map((t) => t.id));
         const arriving = todos
           .filter((t) => !present.has(t.id))
-          .map(({ id, text, completed, createdAt, updatedAt }): Todo => ({
-            id,
-            text,
-            completed,
-            createdAt,
-            updatedAt,
+          .map(({ id, text, completed, createdAt, updatedAt, priority, focused }): Todo => ({
+            id, text, completed, createdAt, updatedAt, priority, focused,
           }));
         return { ...old, todos: [...old.todos, ...arriving] };
       });
@@ -523,6 +538,7 @@ export function useSweepRollover() {
       toast.error("Failed to roll todos over");
     },
     onSettled: (_data, _err, { todos, toSource }) => {
+      queryClient.invalidateQueries({ queryKey: ["search"] });
       const affected = new Set(todos.map((t) => t.fromSource));
       affected.add(toSource);
       for (const source of affected) {
@@ -585,6 +601,7 @@ export function useCompleteRolloverTodo() {
       toast.error("Failed to update todo");
     },
     onSettled: (_data, _err, { todo }) => {
+      queryClient.invalidateQueries({ queryKey: ["search"] });
       queryClient.invalidateQueries({ queryKey: sourceToQueryKey(todo.fromSource) });
       queryClient.invalidateQueries({ queryKey: ["rollover"] });
     },

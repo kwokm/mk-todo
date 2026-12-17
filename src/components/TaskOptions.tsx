@@ -1,0 +1,144 @@
+"use client";
+
+import { useId, useState, type ComponentProps } from "react";
+import { Check, Target } from "lucide-react";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { priorities } from "@/lib/task-state";
+import type { Priority, TaskChanges, Todo } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const colors = { 1: "text-red-400", 2: "text-amber-400", 3: "text-blue-400" };
+
+export function PriorityNumber({ priority }: { priority?: Priority | null }) {
+  if (!priority) return null;
+  return (
+    <span className={cn("text-xs font-semibold tabular-nums", colors[priority])}>
+      <span className="sr-only">Priority </span>{priority}
+    </span>
+  );
+}
+
+const focus = { label: "Focus now", shortcut: "!now", level: null };
+const choices = [focus, ...priorities];
+const panel = "w-52 max-w-[calc(100vw-1rem)] overflow-y-auto max-h-[var(--radix-popover-content-available-height)] border-white/15 bg-[#101010] p-1 text-white";
+const option = "flex min-h-11 w-full items-center gap-3 rounded-sm px-3 text-sm hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400";
+
+function Choice({ label, shortcut, level }: typeof choices[number]) {
+  return (
+    <>
+      <span className="flex-1 text-left">{label}</span>
+      <span className={cn("text-xs", level ? colors[level] : "text-purple-300")}>{shortcut}</span>
+    </>
+  );
+}
+
+export function TaskOptions({ todo, change }: { todo: Todo; change: (changes: TaskChanges) => void }) {
+  const [open, setOpen] = useState(false);
+  function choose(changes: TaskChanges) {
+    setOpen(false);
+    change(changes);
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          disabled={todo.id.startsWith("temp-")}
+          aria-label={`Priority and focus${todo.priority ? `, priority ${todo.priority}` : ""}${todo.focused ? ", focused" : ""}`}
+          title="Priority and focus"
+          onKeyDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          className={cn(
+            "flex size-11 shrink-0 items-center justify-center rounded-sm text-white/55 hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400 pointer-fine:h-8 pointer-fine:w-6",
+            !todo.focused && !todo.priority && "pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
+            todo.focused && "text-purple-300"
+          )}
+        >
+          {todo.priority ? <PriorityNumber priority={todo.priority} /> : <Target className="size-3.5" />}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent aria-label="Priority and focus" align="end" collisionPadding={8} className={panel}
+        onKeyDown={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
+        <button type="button" disabled={todo.completed} aria-pressed={!!todo.focused}
+          className={cn(option, "disabled:opacity-50")} onClick={() => choose({focused: !todo.focused})}>
+          <Target className="size-4 text-purple-300" />
+          <Choice {...focus} label={todo.focused ? "Stop focusing" : "Focus now"} />
+        </button>
+        <div className="my-1 border-t border-white/10" />
+        {priorities.map(p => (
+          <button key={p.level} type="button" aria-pressed={todo.priority === p.level}
+            className={option} onClick={() => choose({priority: p.level})}>
+            <Check className={cn("size-4", todo.priority !== p.level && "invisible")} />
+            <Choice {...p} />
+          </button>
+        ))}
+        <button type="button" className={option} aria-pressed={!todo.priority} onClick={() => choose({priority:null})}>
+          <Check className={cn("size-4", !!todo.priority && "invisible")} />
+          No priority
+        </button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+// Keep focus in the editor while showing the available tokens. Plain typing,
+// including Enter to save, continues to work until a choice is highlighted.
+type InputProps = Omit<ComponentProps<"input">, "value" | "onChange"> & {
+  value: string;
+  onValueChange: (value: string) => void;
+  completed?: boolean;
+};
+
+export function TaskInput({ value, onValueChange, onKeyDown, completed, ...props }: InputProps) {
+  const id = useId();
+  const [active, setActive] = useState(-1);
+  const [dismissed, setDismissed] = useState(false);
+  const open = !dismissed && !value.trimStart().startsWith("# ") && /(?:^|\s)!$/.test(value);
+  const items = completed ? priorities : choices;
+  function update(text: string) {
+    setActive(-1);
+    setDismissed(false);
+    onValueChange(text);
+  }
+  function insert(index: number) {
+    update(value.slice(0, -1) + items[index].shortcut + " ");
+  }
+  return (
+    <Popover open={open} onOpenChange={next => { if (!next) setDismissed(true); }}>
+      <PopoverAnchor asChild>
+        <input {...props} value={value} autoComplete="off"
+          role={open ? "combobox" : undefined}
+          aria-expanded={open || undefined}
+          aria-controls={open ? id : undefined}
+          aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
+          onChange={e => update(e.target.value)}
+          onKeyDown={e => {
+            if (open && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Escape" || (active >= 0 && e.key === "Enter"))) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (e.key === "Escape") setDismissed(true);
+              else if (e.key === "Enter") insert(active);
+              else setActive(e.key === "ArrowDown" ? (active + 1) % items.length : (active <= 0 ? items.length : active) - 1);
+              return;
+            }
+            onKeyDown?.(e);
+          }}
+        />
+      </PopoverAnchor>
+      <PopoverContent align="start" collisionPadding={8} className={panel}
+        onOpenAutoFocus={e => e.preventDefault()} onCloseAutoFocus={e => e.preventDefault()}
+        onInteractOutside={e => { if (e.target instanceof HTMLInputElement) e.preventDefault(); }}>
+        <div role="listbox" id={id} aria-label="Task shortcuts">
+          {items.map((item, i) => (
+            <button type="button" role="option" aria-selected={i === active} tabIndex={-1}
+              key={item.shortcut} id={`${id}-${i}`}
+              className={cn(option, "aria-selected:bg-white/10")}
+              onMouseDown={e => e.preventDefault()} onClick={() => insert(i)}>
+              <Choice {...item} />
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

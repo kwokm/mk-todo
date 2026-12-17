@@ -34,3 +34,8 @@ it("lifts only focus across headings and preserves manual order within prioritie
   expect(displayTodos(rows).map(t => t.id)).toEqual(["B", "A", "# Home", "E", "F", "C", "D"]);
   expect(rows.map(t => t.id)).toEqual(["A", "B", "# Home", "C", "D", "E", "F"]);
 });
+
+it("leaves legacy titles containing shortcuts alone until the title changes", () => {
+  const legacy = task("Ticket !1");
+  expect(titleChanges(legacy, editTitle(legacy))).toEqual({});
+});

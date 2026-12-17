@@ -93,3 +93,12 @@ describe("todo mutations refresh the rollover preview", () => {
     expect(stale(TODAY)).toBe(false);
   });
 });
+
+it("sends explicit clears and releases previous focus across columns", async () => {
+  const old = {id: "b", text:"B", focused:true};
+  queryClient.setQueryData(["listTodos","tab1","list1"], {todos:[old]});
+  queryClient.setQueryData(["dayTodos",TODAY], {todos:[{id:"a", text:"A",priority:2}]});
+  await hook(useUpdateTodo).mutateAsync({id:"a", source:`day:${TODAY}`, priority:null, focused:true});
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body))).toEqual({priority:null,focused:true});
+  expect(queryClient.getQueryData(["listTodos","tab1","list1"])).toEqual({todos:[{...old,focused:false}]});
+});
