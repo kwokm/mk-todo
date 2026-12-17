@@ -1,7 +1,12 @@
+export type Priority = 1 | 2 | 3;
+export type TaskChanges = Partial<Pick<Todo, "text" | "completed" | "priority" | "focused">>;
+
 export interface Todo {
   id: string;
   text: string;
   completed: boolean;
+  priority?: Priority | null;
+  focused?: boolean;
   createdAt: string;
   updatedAt: string;
 }
