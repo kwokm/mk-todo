@@ -8,11 +8,11 @@ import type { Priority, TaskChanges, Todo } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const colors: Record<Priority, string> = {
-  1: "text-red-400",
-  2: "text-orange-400",
-  3: "text-yellow-300",
-  4: "text-teal-300",
-  5: "text-blue-400",
+  1: "text-[#00fff0]",
+  2: "text-[#56fa70]",
+  3: "text-[#24acff]",
+  4: "text-[#ff76c2]",
+  5: "text-[#acb2bd]",
 };
 
 export function PriorityNumber({ priority }: { priority?: Priority | null }) {
