@@ -1,6 +1,14 @@
 "use client";
 
-import { useState, useRef, useEffect, type ReactNode, type KeyboardEvent } from "react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  type ReactNode,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 import { useDroppable } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -10,6 +18,8 @@ import type { Todo } from "@/lib/types";
 import { cn, formatDateKey } from "@/lib/utils";
 import { SortableTodoItem } from "@/components/SortableTodoItem";
 import { useViewport } from "@/hooks/useViewport";
+
+const LINE_HEIGHT = 32;
 
 interface NotebookColumnProps {
   header: ReactNode;
@@ -39,6 +49,18 @@ export function NotebookColumn({
   const [activeLineIndex, setActiveLineIndex] = useState<number | null>(null);
   const [inputText, setInputText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const fillHoverRef = useRef<HTMLDivElement>(null);
+
+  // A draft saved on blur can claim the line a click just targeted; slide
+  // the input to the next free line rather than lose it.
+  const activeLine =
+    activeLineIndex === null ? null : Math.max(activeLineIndex, todos.length);
+  // Lines past the minimum are drawn by the fill until one is clicked.
+  const renderedEmptyLines =
+    activeLine === null
+      ? emptyLines
+      : Math.max(emptyLines, activeLine - todos.length + 1);
+
   useEffect(() => {
     if (activeLineIndex !== null) {
       inputRef.current?.focus();
@@ -65,15 +87,25 @@ export function NotebookColumn({
   });
 
   function handleLineClick(lineIndex: number) {
+    if (lineIndex === activeLine) return;
+    // Save any draft and move the input in one render, so the rows below
+    // row 13 never collapse under the click.
+    inputRef.current?.blur();
     setActiveLineIndex(lineIndex);
     setInputText("");
+  }
+
+  // Keep the open input focused through mousedown; its blur would collapse
+  // the rows it opened before the click lands. The click blurs it instead.
+  function keepInputFocused(e: MouseEvent<HTMLElement>) {
+    if (activeLine !== null) e.preventDefault();
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter" && inputText.trim()) {
       onCreateTodo(inputText.trim());
       setInputText("");
-      setActiveLineIndex((prev) => (prev !== null ? prev + 1 : null));
+      setActiveLineIndex(activeLine !== null ? activeLine + 1 : null);
     } else if (e.key === "Enter" && !inputText.trim()) {
       setActiveLineIndex(null);
     } else if (e.key === "Escape") {
@@ -88,6 +120,29 @@ export function NotebookColumn({
     }
     setActiveLineIndex(null);
     setInputText("");
+  }
+
+  function fillLineAt(e: MouseEvent<HTMLElement>) {
+    const top = e.currentTarget.getBoundingClientRect().top;
+    return Math.max(0, Math.floor((e.clientY - top) / LINE_HEIGHT));
+  }
+
+  // Highlight one line of the fill at a time, matching the empty lines above.
+  // Written to the DOM directly so pointer movement never re-renders the list.
+  function handleFillPointerMove(e: PointerEvent<HTMLDivElement>) {
+    const hover = fillHoverRef.current;
+    if (!hover || e.pointerType !== "mouse") return;
+    hover.style.transform = `translateY(${fillLineAt(e) * LINE_HEIGHT}px)`;
+    hover.hidden = false;
+  }
+
+  function hideFillHover() {
+    if (fillHoverRef.current) fillHoverRef.current.hidden = true;
+  }
+
+  function handleFillClick(e: MouseEvent<HTMLDivElement>) {
+    hideFillHover();
+    handleLineClick(todos.length + renderedEmptyLines + fillLineAt(e));
   }
 
   const todoIds = todos.map((t) => t.id);
@@ -117,9 +172,9 @@ export function NotebookColumn({
           ))}
         </SortableContext>
 
-        {Array.from({ length: emptyLines }).map((_, i) => {
+        {Array.from({ length: renderedEmptyLines }).map((_, i) => {
           const lineIndex = todos.length + i;
-          const isActive = activeLineIndex === lineIndex;
+          const isActive = activeLine === lineIndex;
 
           return (
             <div
@@ -128,6 +183,7 @@ export function NotebookColumn({
                 "h-8 px-1 transition-colors duration-150",
                 isActive ? "border-l-2 border-[#9333ea] bg-white/[0.02]" : "empty-line"
               )}
+              onMouseDown={isActive ? undefined : keepInputFocused}
               onClick={() => handleLineClick(lineIndex)}
             >
               {isActive ? (
@@ -151,8 +207,13 @@ export function NotebookColumn({
         <div
           aria-hidden
           className="notebook-fill cursor-text"
-          onClick={() => handleLineClick(todos.length)}
-        />
+          onPointerMove={handleFillPointerMove}
+          onPointerLeave={hideFillHover}
+          onMouseDown={keepInputFocused}
+          onClick={handleFillClick}
+        >
+          <div ref={fillHoverRef} hidden className="notebook-fill-hover" />
+        </div>
       </div>
     </div>
   );

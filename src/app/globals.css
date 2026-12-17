@@ -160,7 +160,10 @@
   }
   /* Continues the 32px ruling into any height left below the last row. */
   .notebook-fill {
+    position: relative;
     flex: 1 0 0;
+    /* A partial last line would otherwise let the hover band overflow. */
+    overflow: hidden;
     background-image: linear-gradient(
       to bottom,
       transparent 31px,
@@ -168,8 +171,15 @@
     );
     background-size: 100% 32px;
   }
-  .notebook-lines > *:empty:hover,
-  .notebook-lines > .empty-line:hover {
+  .notebook-fill-hover {
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 32px;
+    pointer-events: none;
+  }
+  .notebook-lines > .empty-line:hover,
+  .notebook-fill-hover {
     background-color: rgba(255, 255, 255, 0.03);
   }
 
