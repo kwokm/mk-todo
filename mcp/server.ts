@@ -11,7 +11,7 @@ import { formatDateKey } from "@/lib/utils";
 import { isValidId, isValidText } from "@/lib/validation";
 
 const destination = z.string().trim().min(1).optional().describe(
-  "Defaults to today in local time. Use YYYY-MM-DD, tomorrow, a day:YYYY-MM-DD key, or an exact list:tabId:listId from list_destinations."
+  "Defaults to today in the time zone returned by list_destinations. Use YYYY-MM-DD, tomorrow, a day:YYYY-MM-DD key, or an exact list:tabId:listId from list_destinations."
 );
 const text = z.string().max(500).refine(isValidText, "Provide nonblank task text.");
 const read = { readOnlyHint: true, openWorldHint: false };
@@ -26,7 +26,18 @@ async function listsFor(tabId: string) {
   return (await redis.get<TodoList[]>(`tab:${tabId}:lists`)) ?? [];
 }
 
-async function tasks(target = "today", value?: string): Promise<Response> {
+// Convert the user's calendar day to local date parts before relative date math.
+function calendarToday(timeZone?: string) {
+  const now = new Date();
+  if (!timeZone) return now;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone, year: "numeric", month: "numeric", day: "numeric",
+  }).formatToParts(now);
+  const part = (name: string) => Number(parts.find(p => p.type === name)?.value);
+  return new Date(part("year"), part("month") - 1, part("day"));
+}
+
+async function tasks(today: Date, target = "today", value?: string): Promise<Response> {
   const req = value === undefined ? request("GET") : request("POST", { text: value });
   if (target.startsWith("list:")) {
     const parts = target.split(":");
@@ -41,7 +52,7 @@ async function tasks(target = "today", value?: string): Promise<Response> {
     return Response.json({ error: "Unknown list. Use list_destinations to find its key." }, { status: 400 });
   }
 
-  const date = searchDate(target.replace(/^day:/, ""));
+  const date = searchDate(target.replace(/^day:/, ""), today);
   if (!date) return Response.json({ error: "Invalid date. Use YYYY-MM-DD." }, { status: 400 });
   const context = { params: Promise.resolve({ date: formatDateKey(date) }) };
   return value === undefined ? day.GET(req, context) : day.POST(req, context);
@@ -58,7 +69,7 @@ async function result(run: () => Promise<Response>) {
   }
 }
 
-export function createServer() {
+export function createServer(timeZone?: string) {
   const server = new McpServer({ name: "mk-todo", version: "1.0.0" });
   server.registerTool("list_destinations", {
     description: "Get today's date and tabs with their list names and destination keys, including empty lists.",
@@ -66,7 +77,8 @@ export function createServer() {
   }, () => result(async () => {
     const tabs = (await redis.get<Tab[]>("tabs")) ?? [];
     return Response.json({
-      today: formatDateKey(new Date()),
+      today: formatDateKey(calendarToday(timeZone)),
+      timeZone: timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       tabs: await Promise.all(tabs.map(async tab => ({
         name: tab.name,
         lists: (await listsFor(tab.id)).map(l => ({ name: l.name, destination: `list:${tab.id}:${l.id}` })),
@@ -77,7 +89,7 @@ export function createServer() {
   server.registerTool("list_tasks", {
     description: "Read a day or list in display order with task IDs and completion status.",
     inputSchema: z.object({ destination }).strict(), annotations: read,
-  }, ({ destination }) => result(() => tasks(destination)));
+  }, ({ destination }) => result(() => tasks(calendarToday(timeZone), destination)));
 
   server.registerTool("search_tasks", {
     description: "Find up to 20 tasks by case-insensitive text across all days and lists. Use the returned ID to edit.",
@@ -87,7 +99,7 @@ export function createServer() {
   server.registerTool("add_task", {
     description: "Append one task to a day or list. Returns the new task with its ID. Do not repeat a successful call.",
     inputSchema: z.object({ text, destination }).strict(), annotations: { ...write, idempotentHint: false },
-  }, ({ text, destination }) => result(() => tasks(destination, text)));
+  }, ({ text, destination }) => result(() => tasks(calendarToday(timeZone), destination, text)));
 
   server.registerTool("edit_task", {
     description: "Change text, mark complete, or reopen one task by ID. Supply only the fields to change.",

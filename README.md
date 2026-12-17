@@ -67,6 +67,16 @@ Open [http://localhost:3000](http://localhost:3000) to use the app.
 
 ## Agent access via MCP
 
+### Hosted HTTP
+
+Use the production origin followed by `/api/mcp` with a Streamable HTTP client. Send `Authorization: Bearer <token>` on each request through the client's secret store. Relative dates use America/Los_Angeles. The endpoint accepts POSTs without an open event stream or persistent session. A browser Origin must match the endpoint origin.
+
+For your own deployment, generate 32 random bytes as a hex token. Store the token in a password manager and set the lowercase SHA-256 hex digest of the token string (no newline) as the sensitive production variable `MK_TODO_MCP_TOKEN_SHA256`. Deploy after setting or rotating it. A missing digest disables the endpoint. Retire older deployments with the old credential when rotating it.
+
+The bearer grants all five tools. Its protection applies only to the MCP endpoint. Secure the regular web app and its API separately.
+
+### Local stdio
+
 The local `mk-todo` server uses the app's database directly. It runs over stdio without a web server or an open port. Enable it only for agents you trust to read and edit all tasks in that database.
 
 Install the app's development dependencies with `bun install --frozen-lockfile --ignore-scripts`. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in the app's ignored `.env.local`. Keep credentials out of MCP settings. Run `bun run mcp` from this directory, or configure a client with absolute paths as shown below.
@@ -90,4 +100,4 @@ Install the app's development dependencies with `bun install --frozen-lockfile -
 | `add_task` | `{"text":"Book dentist","destination":"2027-01-19"}` | Appends a task and returns its ID. |
 | `edit_task` | `{"id":"TASK_ID","completed":true}` | Changes text, completion, or both. Use `false` to reopen. |
 
-Omitting the destination uses today on the server's computer. For a named list, copy the exact `list:tabId:listId` key from `list_destinations`. For an edit, match the ID and location first. If a write times out, check whether it landed before retrying. The server exposes no delete tool. Refresh an open browser view to see external edits immediately.
+Omitting the destination uses today in the time zone reported by `list_destinations`. For a named list, copy the exact `list:tabId:listId` key from `list_destinations`. For an edit, match the ID and location first. If a write times out, check whether it landed before retrying. The server exposes no delete tool. Refresh an open browser view to see external edits immediately.
