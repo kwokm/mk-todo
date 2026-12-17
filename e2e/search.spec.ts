@@ -176,3 +176,30 @@ test("jumps to an unpopulated calendar date with Enter", async ({ page }) => {
   await input.press("Enter");
   await expect(page.locator('[data-container-id="day:2041-12-16"]')).toBeInViewport();
 });
+
+test("a list title reveals its column from another tab", async ({ page }, info) => {
+  const tabs: { id: string; name: string }[] = await (await page.request.get("/api/tabs")).json();
+  for (const tab of tabs) {
+    const lists: { id: string; name: string }[] = await (
+      await page.request.get(`/api/tabs/${tab.id}/lists`)
+    ).json();
+    const list = lists.at(-1);
+    const other = tabs.find((t) => t.id !== tab.id);
+    if (!list || !other) continue;
+    await page.goto("/");
+    await page.getByRole("button", { name: other.name, exact: true }).click();
+    if (info.project.name === "mobile") {
+      const handle = page.locator(".rounded-t-xl > .cursor-grab");
+      await handle.click();
+      await handle.click();
+      await expect(page.locator(".rounded-t-xl")).toHaveCSS("height", "80px");
+    }
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await page.getByRole("combobox").fill(list.name.toLowerCase());
+    await page.getByRole("option").filter({ has: page.getByText(list.name, { exact: true }) })
+      .filter({ has: page.getByText(tab.name, { exact: true }) }).last().click();
+    await expect(page.locator(`[id="list-title:${tab.id}:${list.id}"]`)).toBeInViewport();
+    return;
+  }
+  test.skip(true, "Requires two tabs and a list");
+});

@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useEffect, useId, useRef, type KeyboardEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { listsQuery } from "@/hooks/useTabs";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
 import {
   CalendarCheck,
   Check,
   CornerDownLeft,
+  List,
   Plus,
   Rows3,
   type LucideIcon,
@@ -26,7 +28,7 @@ interface CommandPaletteProps {
   onToday: () => void;
   onNavigateDay: (date: Date) => void;
   /** Bring a tab's lists into view (switching tab, opening the mobile sheet). */
-  onShowTab: (tabId: string) => void;
+  onShowTab: (tabId: string, listId?: string) => void;
 }
 
 interface Command {
@@ -176,6 +178,27 @@ function PaletteBody({
         `${c.label} ${c.keywords}`.toLowerCase().includes(needle)
       )
     : commands;
+  // Reuse the bottom panel's cache. A list can exist without any todo keys.
+  const lists = useQueries({ queries: tabs.map((tab) => listsQuery(tab.id)) });
+  if (needle) {
+    tabs.forEach((tab, index) => {
+      for (const list of lists[index].data ?? []) {
+        if (!list.name.toLowerCase().includes(needle)) continue;
+        matchedCommands.push({
+          id: `list-${tab.id}:${list.id}`,
+          label: list.name,
+          meta: tab.name,
+          icon: List,
+          keywords: "",
+          run: () => onShowTab(tab.id, list.id),
+        });
+      }
+    });
+    // An exact title beats a partial match in another tab.
+    matchedCommands.sort((a, b) =>
+      Number(b.label.toLowerCase() === needle) - Number(a.label.toLowerCase() === needle)
+    );
+  }
   const day = needle && needle !== "today" ? searchDate(needle) : null;
   if (day) {
     matchedCommands.unshift({
@@ -250,6 +273,8 @@ function PaletteBody({
     // Placeholder data is the previous query's answer, not this one's.
     if (typing || isPending || isPlaceholderData) status = "Searching…";
     else if (isError) status = "Search failed";
+    else if (lists.some((list) => list.isPending)) status = "Searching…";
+    else if (lists.some((list) => list.isError)) status = "Couldn’t load all lists";
     else if (!matchedCommands.length) status = "No matches";
   }
 

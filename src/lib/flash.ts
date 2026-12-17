@@ -18,13 +18,34 @@ let pending: ReturnType<typeof setTimeout> | undefined;
  * A newer request cancels an older one.
  */
 export function flashTodo(id: string): void {
+  retryUntilVisible(() => {
+    const detail: FlashTodoDetail = { id, handled: false };
+    window.dispatchEvent(new CustomEvent(FLASH_TODO_EVENT, { detail }));
+    return detail.handled;
+  });
+}
+
+export function flashList(tabId: string, listId: string) {
+  retryUntilVisible(() => {
+    const title = document.getElementById(`list-title:${tabId}:${listId}`);
+    if (!title?.getClientRects().length) return false;
+    title.scrollIntoView({
+      block: "start",
+      inline: "nearest",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+    title.classList.add("animate-flash");
+    title.addEventListener("animationend", () => title.classList.remove("animate-flash"), { once: true });
+    return true;
+  });
+}
+
+function retryUntilVisible(reveal: () => boolean) {
   clearTimeout(pending);
   const started = Date.now();
 
   function attempt() {
-    const detail: FlashTodoDetail = { id, handled: false };
-    window.dispatchEvent(new CustomEvent(FLASH_TODO_EVENT, { detail }));
-    if (!detail.handled && Date.now() - started < GIVE_UP_MS) {
+    if (!reveal() && Date.now() - started < GIVE_UP_MS) {
       pending = setTimeout(attempt, RETRY_MS);
     }
   }

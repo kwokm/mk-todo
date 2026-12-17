@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { flashList } from "@/lib/flash";
 import { addDays } from "@/lib/utils";
 import { TopBar } from "@/components/TopBar";
 import { CalendarView } from "@/components/CalendarView";
@@ -43,8 +44,9 @@ export default function Home() {
 
   // Bring a tab's lists into view; on mobile they live in the sheet,
   // which may be collapsed.
-  function showTab(tabId: string) {
+  function showTab(tabId: string, listId?: string) {
     setActiveTabId(tabId);
+    if (listId) flashList(tabId, listId);
     setSheetSnap((snap) => (snap === "collapsed" ? "half" : snap));
   }
 

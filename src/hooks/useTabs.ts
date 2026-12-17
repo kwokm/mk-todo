@@ -81,15 +81,19 @@ export function useDeleteTab() {
   });
 }
 
-export function useLists(tabId: string) {
-  return useQuery<TodoList[]>({
+export function listsQuery(tabId: string) {
+  return {
     queryKey: ["lists", tabId],
-    queryFn: async () => {
+    queryFn: async (): Promise<TodoList[]> => {
       const res = await fetch(`/api/tabs/${tabId}/lists`);
       if (!res.ok) throw new Error("Failed to fetch lists");
       return res.json();
     },
-  });
+  };
+}
+
+export function useLists(tabId: string) {
+  return useQuery(listsQuery(tabId));
 }
 
 export function useCreateList() {

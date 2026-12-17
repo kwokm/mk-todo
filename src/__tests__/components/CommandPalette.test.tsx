@@ -95,6 +95,21 @@ describe("CommandPalette", () => {
       expect(onNavigateDay).toHaveBeenCalledWith(new Date(2027, 8, 16));
     });
 
+    it("finds empty lists across tabs and distinguishes identical titles", async () => {
+      vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+        const tabId = url.split("/")[3];
+        return { ok: true, json: async () => url.startsWith("/api/search")
+          ? { results: [] }
+          : [{ id: "l1", name: "Groceries", tabId, sortOrder: 0 }] };
+      }));
+      const { input, onShowTab } = renderPalette({ tabs });
+      fireEvent.change(input, { target: { value: "grocer" } });
+      const home = await screen.findByRole("option", { name: /Groceries.*Home/ });
+      expect(screen.getByRole("option", { name: /Groceries.*Work/ })).toBeVisible();
+      fireEvent.click(home);
+      expect(onShowTab).toHaveBeenCalledWith("t2", "l1");
+    });
+
     it("lists Today, New todo and every tab before anything is typed", () => {
       controlledFetch();
       renderPalette({ tabs });
