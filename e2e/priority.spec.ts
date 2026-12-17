@@ -23,7 +23,7 @@ test("inline shortcuts, priority choices, canonical editing and clearing", async
     await column.locator(".empty-line").first().click();
     const input = page.getByLabel("New task");
     await input.fill(`First ${marker} !`);
-    const high = page.getByRole("option", {name:/High/});
+    const high = page.getByRole("option", {name:/Urgent/});
     await expect(high).toBeVisible();
     if (info.project.name === "mobile") await high.tap();
     else await high.click();

@@ -1,4 +1,4 @@
-export type Priority = 1 | 2 | 3;
+export type Priority = 1 | 2 | 3 | 4 | 5;
 export type TaskChanges = Partial<Pick<Todo, "text" | "completed" | "priority" | "focused">>;
 
 export interface Todo {

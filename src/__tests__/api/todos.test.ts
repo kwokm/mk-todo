@@ -427,7 +427,7 @@ it("does not check off a task from a stale rollover preview after it moved", asy
   expect(mockRedis.hset).not.toHaveBeenCalled();
 });
 
-it.each([{priority: 0}, {priority: 4}, {priority: "1"}, {focused: "yes"}, {text: "!1 !now"}, {text: "# Title", focused: true}])(
+it.each([{priority: 0}, {priority: 6}, {priority: "1"}, {focused: "yes"}, {text: "!1 !now"}, {text: "# Title", focused: true}])(
   "rejects invalid state without writing (%o)", async (extra) => {
     resetMocks();
     const res = await postDayTodo(new Request("http://localhost", {

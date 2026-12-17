@@ -1,9 +1,11 @@
 import type { Priority, TaskChanges, Todo } from "./types";
 
 export const priorities = [
-  { level: 1, label: "High", shortcut: "!1" },
-  { level: 2, label: "Medium", shortcut: "!2" },
-  { level: 3, label: "Low", shortcut: "!3" },
+  { level: 1, label: "Urgent", shortcut: "!1" },
+  { level: 2, label: "High", shortcut: "!2" },
+  { level: 3, label: "Medium", shortcut: "!3" },
+  { level: 4, label: "Low", shortcut: "!4" },
+  { level: 5, label: "Lowest", shortcut: "!5" },
 ] as const;
 
 // Standalone markers only. Skip inline code and Markdown links entirely.
@@ -12,7 +14,7 @@ export function parseTitle(value: string): TaskChanges & { text: string } {
   if (title.startsWith("# ")) return { text: title };
   const changes: TaskChanges = {};
   const text = title.replace(
-    /`[^`]*`|\[[^\]]*\]\([^)]*\)|(?:^|\s)!(now|[123])(?=\s|$)/gi,
+    /`[^`]*`|\[[^\]]*\]\([^)]*\)|(?:^|\s)!(now|[1-5])(?=\s|$)/gi,
     (match, marker?: string) => {
       if (!marker) return match;
       if (marker.toLowerCase() === "now") changes.focused = true;
@@ -46,7 +48,7 @@ export function displayTodos<T extends Todo>(todos: T[]): T[] {
   const result: T[] = [];
   const section: T[] = [];
   function flush() {
-    section.sort((a, b) => (a.priority ?? 4) - (b.priority ?? 4));
+    section.sort((a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity));
     result.push(...section);
     section.length = 0;
   }

@@ -39,3 +39,12 @@ it("leaves legacy titles containing shortcuts alone until the title changes", ()
   const legacy = task("Ticket !1");
   expect(titleChanges(legacy, editTitle(legacy))).toEqual({});
 });
+
+it("orders all five priorities ahead of unmarked tasks and leaves !6 literal", () => {
+  const rows = ["Plain", "Five !5", "!3 Three", "Four !4", "Two !2", "One !1"]
+    .map(title => task(title, parseTitle(title)));
+  expect(displayTodos(rows).map(editTitle)).toEqual([
+    "!1 One", "!2 Two", "!3 Three", "!4 Four", "!5 Five", "Plain",
+  ]);
+  expect(parseTitle("Title !6")).toEqual({text: "Title !6"});
+});

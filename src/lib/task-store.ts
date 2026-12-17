@@ -1,5 +1,5 @@
 import { redis } from "./redis";
-import { displayTodos, parseTitle } from "./task-state";
+import { displayTodos, parseTitle, priorities } from "./task-state";
 import type { TaskChanges, Todo } from "./types";
 import { generateId } from "./utils";
 import { isValidText } from "./validation";
@@ -10,7 +10,7 @@ export function taskChanges(input: TaskChanges): TaskChanges | null {
   if (!input || typeof input !== "object") return null;
   const { text, priority, focused, completed } = input;
   if (text !== undefined && !isValidText(text)) return null;
-  if (priority != null && ![1, 2, 3].includes(priority)) return null;
+  if (priority != null && !priorities.some(p => p.level === priority)) return null;
   if (focused !== undefined && typeof focused !== "boolean") return null;
   if (completed !== undefined && typeof completed !== "boolean") return null;
   const changes: TaskChanges = text === undefined ? {} : parseTitle(text);

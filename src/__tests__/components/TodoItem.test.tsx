@@ -175,7 +175,7 @@ describe("priority and focus", () => {
     const trigger = screen.getByRole("button", { name: /priority and focus/i });
     await userEvent.click(trigger);
     expect(screen.getByText("!now")).toBeVisible();
-    await userEvent.click(screen.getByRole("button", {name:/High/}));
+    await userEvent.click(screen.getByRole("button", {name:/Urgent/}));
     expect(onUpdate).toHaveBeenCalledWith("t1", {priority:1});
     await userEvent.click(trigger);
     await userEvent.click(screen.getByRole("button", {name:/Focus now/}));

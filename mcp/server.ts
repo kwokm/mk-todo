@@ -17,8 +17,8 @@ const destination = z.string().trim().min(1).optional().describe(
 );
 const text = z.string().max(500).refine(isValidText, "Provide nonblank task text.");
 const state = {
-  priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable().optional()
-    .describe("1 high, 2 medium, 3 low. Use null to clear. Omit to preserve."),
+  priority: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).nullable().optional()
+    .describe("1 urgent, 2 high, 3 medium, 4 low, 5 lowest. Use null to clear. Omit to preserve."),
   focused: z.boolean().optional()
     .describe("True moves this unfinished task to the top and replaces global focus. False releases this task. Omit to preserve."),
 };
