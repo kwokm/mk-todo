@@ -4,6 +4,27 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* A wide layout driven by a mouse, where todo rows reveal their actions on hover. Touch always shows them. */
+@custom-variant mouse (@media (width >= 48rem) and (hover: hover) and (pointer: fine));
+/*
+ * A toast's action (Undo). Sonner's own focus ring is black on a dark toast, so
+ * use the app's. Touch gets a 44px target without growing the toast.
+ */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -10px -6px;
+    @variant mouse {
+      display: none;
+    }
+  }
+  &:focus-visible {
+    box-shadow: 0 0 0 2px var(--ring);
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

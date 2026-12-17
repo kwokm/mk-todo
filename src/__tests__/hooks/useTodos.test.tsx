@@ -102,3 +102,16 @@ it("sends explicit clears and releases previous focus across columns", async () 
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body))).toEqual({priority:null,focused:true});
   expect(queryClient.getQueryData(["listTodos","tab1","list1"])).toEqual({todos:[{...old,focused:false}]});
 });
+
+it("restores only the failed deletion alongside newer edits", async () => {
+  const key = ["dayTodos", TODAY];
+  queryClient.setQueryData(key, { todos: [{id:"a"}, {id:"b"}] });
+  vi.stubGlobal("fetch", async () => {
+    queryClient.setQueryData(key, { todos: [{id:"b", completed:true}, {id:"c"}] });
+    return { ok: false };
+  });
+  await expect(hook(useDeleteTodo).mutateAsync({id:"a", source:`day:${TODAY}`})).rejects.toThrow();
+  expect(queryClient.getQueryData(key)).toEqual({
+    todos: [{id:"a"}, {id:"b", completed:true}, {id:"c"}],
+  });
+});

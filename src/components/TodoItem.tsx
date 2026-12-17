@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useRef, useEffect, useLayoutEffect, type MouseEvent, type KeyboardEvent } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, type MouseEvent, type KeyboardEvent } from "react";
 import { caretAtPoint } from "@/lib/caret";
+import { contain } from "./MenuScrim";
 import { TaskInput, TaskOptions } from "./TaskOptions";
 import { editTitle, titleChanges } from "@/lib/task-state";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,18 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  // Whether focus follows the delete control as it swaps between asking and
+  // answered. Only a keyboard's does: focus a press left behind would hold the
+  // row open (`:focus-within`) after the pointer has gone.
+  const refocus = useRef(false);
+  const keepTodo = useCallback((byKeyboard: boolean) => {
+    refocus.current =
+      byKeyboard && !!confirmRef.current?.parentElement?.contains(document.activeElement);
+    setConfirmingDelete(false);
+  }, []);
+
   const caret = useRef(0);
   useLayoutEffect(() => {
     if (editing) {
@@ -35,12 +48,24 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     }
   }, [editing]);
 
+  // A delete pressed from the keyboard hands focus to Confirm, which sits in
+  // its place, and gets it back if the todo is kept.
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    (confirmingDelete ? confirmRef : deleteRef).current?.focus();
+  }, [confirmingDelete]);
+
   // Auto-dismiss delete confirmation
   useEffect(() => {
     if (!confirmingDelete) return;
-    const timer = setTimeout(() => setConfirmingDelete(false), 2500);
+    // Lapsing, focus goes back only if the keyboard put it there.
+    const timer = setTimeout(
+      () => keepTodo(!!document.activeElement?.matches(":focus-visible")),
+      2500
+    );
     return () => clearTimeout(timer);
-  }, [confirmingDelete]);
+  }, [confirmingDelete, keepTodo]);
 
   // Search palette lands here: scroll into view and flash. A row inside the
   // collapsed mobile sheet has no layout yet, so leave it for flashTodo's retry.
@@ -114,8 +139,8 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
         <div className="flex shrink-0 items-center overflow-hidden rounded-md ring-1 ring-white/10">
           <button
             type="button"
-            onClick={() => setConfirmingDelete(false)}
-            className="flex size-5 items-center justify-center bg-white/5 text-white/50 transition-colors duration-150 hover:bg-white/10 hover:text-white"
+            onClick={(e) => keepTodo(e.detail === 0)}
+            className="flex size-11 mouse:size-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400 items-center justify-center bg-white/5 text-white/50 transition-colors duration-150 hover:bg-white/10 hover:text-white"
             aria-label="Cancel delete"
           >
             <Undo2 className="size-2.5" />
@@ -123,8 +148,9 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           <div className="h-3 w-px bg-white/10" />
           <button
             type="button"
+            ref={confirmRef}
             onClick={() => onDelete(todo.id)}
-            className="flex size-5 items-center justify-center bg-red-500/15 text-red-400 transition-colors duration-150 hover:bg-red-500/30 hover:text-red-300"
+            className="flex size-11 mouse:size-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400 items-center justify-center bg-red-500/15 text-red-400 transition-colors duration-150 hover:bg-red-500/30 hover:text-red-300"
             aria-label="Confirm delete"
           >
             <Check className="size-2.5" />
@@ -133,10 +159,13 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       ) : (
         <button
           type="button"
-          onClick={() => setConfirmingDelete(true)}
-          className="flex size-5 shrink-0 items-center justify-center rounded-sm text-white/40 transition-colors duration-150 hover:text-red-400 md:text-transparent md:group-hover:text-white/30"
+          ref={deleteRef}
+          onClick={(e) => {
+            refocus.current = e.detail === 0 && document.activeElement === e.currentTarget;
+            setConfirmingDelete(true);
+          }}
+          className="flex size-11 mouse:size-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400 shrink-0 items-center justify-center rounded-sm text-white/60 transition-colors duration-150 hover:text-red-400 mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           aria-label="Delete todo"
-          tabIndex={-1}
         >
           <X className="size-3" />
         </button>
@@ -156,11 +185,15 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       {/* One line is 32px (4px + 24px leading + 4px). Long text wraps and the
           row grows with it; controls stay centred on the first line. */}
       <div className={cn(
-        "flex min-h-8 items-start gap-1 overflow-hidden px-1 transition-colors duration-150 pointer-coarse:py-1.5",
+        "flex min-h-8 items-start gap-1 overflow-hidden px-1 transition-colors duration-150 ",
         todo.focused ? "bg-purple-500/15 shadow-[inset_3px_0_0_#c084fc]" : "hover:bg-[#111]"
       )}>
         <button
           type="button"
+          onMouseDown={contain}
+          onTouchStart={contain}
+          onPointerDown={contain}
+          onKeyDown={contain}
           onClick={() => {
             if (!todo.completed) {
               setJustCompleted(true);
@@ -169,10 +202,10 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             onUpdate(todo.id, { completed: !todo.completed });
           }}
           className={cn(
-            "mt-1.5 flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors duration-150",
+            "mouse:mt-1.5 flex size-11 mouse:size-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400 shrink-0 items-center justify-center rounded-sm transition-colors duration-150",
             todo.completed
               ? "text-[#9333ea]"
-              : "text-white/40 hover:text-white/50 md:text-transparent md:group-hover:text-white/20"
+              : "text-white/60 hover:text-white/50 mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           )}
           aria-label={todo.completed ? "Mark incomplete" : "Mark complete"}
         >
@@ -189,12 +222,12 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             onValueChange={setEditText}
             onKeyDown={handleKeyDown}
             onBlur={saveEdit}
-            className="min-w-0 flex-1 bg-transparent px-1 py-1 text-[15px] leading-6 text-white/90 outline-none focus-visible:ring-1 focus-visible:ring-purple-400"
+            className="min-w-0 flex-1 bg-transparent px-1 py-2.5 mouse:py-1 text-[15px] leading-6 text-white/90 outline-none focus-visible:ring-1 focus-visible:ring-purple-400"
           />
         ) : isHeader ? (
           <span
             onClick={startEdit}
-            className="mt-1 flex min-w-0 flex-1 cursor-text items-center rounded bg-[#2a2a2a] px-2.5 text-xs font-bold uppercase leading-6 tracking-wider text-white"
+            className="mt-2.5 mouse:mt-1 flex min-w-0 flex-1 cursor-text items-center rounded bg-[#2a2a2a] px-2.5 text-xs font-bold uppercase leading-6 tracking-wider text-white"
           >
             {displayText}
           </span>
@@ -202,7 +235,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           <span
             onClick={startEdit}
             className={cn(
-              "min-w-0 flex-1 cursor-text break-words px-1 py-1 text-[15px] leading-6 text-white/90",
+              "min-w-0 flex-1 cursor-text break-words px-1 py-2.5 mouse:py-1 text-[15px] leading-6 text-white/90",
               todo.focused && "font-bold text-white",
               todo.completed && "text-muted-foreground line-through opacity-50"
             )}
@@ -211,7 +244,18 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           </span>
         )}
 
-        <div className="flex h-8 shrink-0 items-center gap-1">{actions}</div>
+        <div
+          className="flex h-11 shrink-0 items-center mouse:h-8 mouse:gap-1"
+          onPointerDown={contain}
+          onMouseDown={contain}
+          onTouchStart={contain}
+          onKeyDown={(e) => {
+            contain(e);
+            if (confirmingDelete && e.key === "Escape") keepTodo(true);
+          }}
+        >
+          {actions}
+        </div>
       </div>
     </div>
   );

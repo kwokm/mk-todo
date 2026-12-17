@@ -72,7 +72,9 @@ export function CalendarView({ startDate }: CalendarViewProps) {
   const [slidePhase, setSlidePhase] = useState<SlidePhase>("");
   const prevDateRef = useRef(startDate);
 
-  const touchStartX = useRef(0);
+  // Where the swipe began; null while no swipe is under way. A row control
+  // keeps its touchstart to itself, so its gesture never starts one here.
+  const touchStartX = useRef<number | null>(null);
   const touchDelta = useRef(0);
   const [swipeOffset, setSwipeOffset] = useState(0);
 
@@ -116,6 +118,7 @@ export function CalendarView({ startDate }: CalendarViewProps) {
   }, []);
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    if (touchStartX.current === null) return;
     const delta = e.touches[0].clientX - touchStartX.current;
     touchDelta.current = delta;
     if (Math.abs(delta) > 10) {
@@ -124,14 +127,21 @@ export function CalendarView({ startDate }: CalendarViewProps) {
   }, []);
 
   const handleTouchEnd = useCallback(() => {
+    const swiped = touchStartX.current !== null && Math.abs(touchDelta.current) > 60;
+    touchStartX.current = null;
     setSwipeOffset(0);
-    if (Math.abs(touchDelta.current) > 60) {
+    if (swiped) {
       const days = touchDelta.current > 0 ? -visibleDays : visibleDays;
       window.dispatchEvent(
         new CustomEvent("calendar-swipe", { detail: { days } })
       );
     }
   }, [visibleDays]);
+
+  const handleTouchCancel = useCallback(() => {
+    touchStartX.current = null;
+    setSwipeOffset(0);
+  }, []);
 
   function getSlideStyle(): React.CSSProperties {
     if (swipeOffset) {
@@ -169,6 +179,7 @@ export function CalendarView({ startDate }: CalendarViewProps) {
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
     >
       <div className="flex h-full gap-4" style={getSlideStyle()}>
         {dates.map((date) => (

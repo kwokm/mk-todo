@@ -251,9 +251,9 @@ export function useDeleteTodo() {
       if (!undo) return;
       offerUndo(queryClient, "Task deleted", undo, [[queryKey, snapshot]], [id], 1);
     },
-    onError: (_err, _vars, context) => {
+    onError: (_err, { id }, context) => {
       if (context?.snapshot) {
-        queryClient.setQueryData(context.queryKey, context.snapshot);
+        restoreRows(queryClient, [[context.queryKey, context.snapshot]], new Set([id]));
       }
       toast.error("Failed to delete todo");
     },

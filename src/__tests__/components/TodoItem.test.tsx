@@ -190,3 +190,16 @@ describe("priority and focus", () => {
     expect(screen.getByText("!now")).toBeVisible();
   });
 });
+
+it("lets keyboard users confirm or escape deletion without starting a drag", async () => {
+  const drag = vi.fn();
+  render(<div onKeyDown={drag}><TodoItem todo={baseTodo} onUpdate={vi.fn()} onDelete={vi.fn()} /></div>);
+  const remove = () => screen.getByRole("button", {name:"Delete todo"});
+  expect(remove().tabIndex).toBe(0);
+  remove().focus();
+  await userEvent.keyboard("{Enter}");
+  expect(screen.getByRole("button", {name:"Confirm delete"})).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  expect(remove()).toHaveFocus();
+  expect(drag).not.toHaveBeenCalled();
+});
