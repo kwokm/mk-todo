@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, type MouseEvent, type KeyboardEvent } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useId, type MouseEvent, type KeyboardEvent } from "react";
 import { caretAtPoint } from "@/lib/caret";
+import { DetailsGlyph, DetailsIndicator, DetailsPanel } from "./TodoDetails";
+import { hasDetails } from "@/lib/details";
 import { contain } from "./MenuScrim";
 import { TaskInput, TaskOptions } from "./TaskOptions";
 import { editTitle, titleChanges } from "@/lib/task-state";
@@ -30,15 +32,23 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
 
   const deleteRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
-  // Whether focus follows the delete control as it swaps between asking and
-  // answered. Only a keyboard's does: focus a press left behind would hold the
-  // row open (`:focus-within`) after the pointer has gone.
+  // Only keyboard activation should move focus to the confirmation.
   const refocus = useRef(false);
   const keepTodo = useCallback((byKeyboard: boolean) => {
     refocus.current =
       byKeyboard && !!confirmRef.current?.parentElement?.contains(document.activeElement);
     setConfirmingDelete(false);
   }, []);
+
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsId = useId();
+  const detailsToggle = useRef<HTMLButtonElement>(null);
+  const canExpand = !!source && !todo.id.startsWith("temp-");
+  const filled = hasDetails(todo);
+  function toggleDetails() {
+    if (editing) saveEdit();
+    setDetailsOpen(open => !open);
+  }
 
   const caret = useRef(0);
   useLayoutEffect(() => {
@@ -131,6 +141,31 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
 
   const actions = (
     <>
+      {filled ? (
+        <DetailsIndicator
+          ref={detailsToggle}
+          todo={todo}
+          expanded={detailsOpen}
+          controls={detailsId}
+          onToggle={canExpand ? toggleDetails : undefined}
+        />
+      ) : canExpand && (!isHeader || detailsOpen) ? (
+        <button
+          ref={detailsToggle}
+          type="button"
+          aria-label="Add details"
+          title="Notes and subtasks"
+          aria-controls={detailsOpen ? detailsId : undefined}
+          aria-expanded={detailsOpen}
+          onClick={toggleDetails}
+          className={cn(
+            "flex size-11 mouse:size-5 shrink-0 items-center justify-center rounded-sm text-white/60 hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400",
+            !detailsOpen && "mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+          )}
+        >
+          <DetailsGlyph className="size-3.5" />
+        </button>
+      ) : null}
       {!editing && !isHeader && (
         <TaskOptions todo={todo} change={changes => onUpdate(todo.id, changes)} />
       )}
@@ -180,12 +215,12 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       data-todo-source={source}
       data-focused={todo.focused || undefined}
       data-priority={todo.priority ?? undefined}
-      className={cn("group min-w-0", flashing && "animate-flash")}
+      className={cn("@container min-w-0", flashing && "animate-flash")}
     >
       {/* One line is 32px (4px + 24px leading + 4px). Long text wraps and the
           row grows with it; controls stay centred on the first line. */}
       <div className={cn(
-        "flex min-h-8 items-start gap-1 overflow-hidden px-1 transition-colors duration-150 ",
+        "group flex min-h-8 items-start gap-x-1 overflow-hidden px-1 transition-colors duration-150 @max-[300px]:pointer-coarse:flex-wrap",
         todo.focused ? "bg-purple-500/15 shadow-[inset_3px_0_0_#c084fc]" : "hover:bg-[#111]"
       )}>
         <button
@@ -205,7 +240,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             "mouse:mt-1.5 flex size-11 mouse:size-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400 shrink-0 items-center justify-center rounded-sm transition-colors duration-150",
             todo.completed
               ? "text-[#9333ea]"
-              : "text-white/60 hover:text-white/50 mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+              : "text-white/60 hover:text-white mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           )}
           aria-label={todo.completed ? "Mark incomplete" : "Mark complete"}
         >
@@ -245,7 +280,11 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
         )}
 
         <div
-          className="flex h-11 shrink-0 items-center mouse:h-8 mouse:gap-1"
+          className="flex h-11 shrink-0 items-center mouse:h-8 @max-[300px]:pointer-coarse:w-full @max-[300px]:pointer-coarse:justify-end"
+          onMouseDownCapture={e => {
+            // Keep a title blur from shifting the details button under the pointer.
+            if (editing && detailsToggle.current?.contains(e.target as Node)) e.preventDefault();
+          }}
           onPointerDown={contain}
           onMouseDown={contain}
           onTouchStart={contain}
@@ -257,6 +296,18 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           {actions}
         </div>
       </div>
+      {detailsOpen && source && (
+        <DetailsPanel
+          id={detailsId}
+          todo={todo}
+          source={source}
+          autoFocus={!filled}
+          onClose={() => {
+            setDetailsOpen(false);
+            detailsToggle.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }

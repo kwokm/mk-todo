@@ -6,22 +6,16 @@
 
 /* A wide layout driven by a mouse, where todo rows reveal their actions on hover. Touch always shows them. */
 @custom-variant mouse (@media (width >= 48rem) and (hover: hover) and (pointer: fine));
-/*
- * A toast's action (Undo). Sonner's own focus ring is black on a dark toast, so
- * use the app's. Touch gets a 44px target without growing the toast.
- */
-[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] {
-  position: relative;
-  &::before {
-    content: "";
-    position: absolute;
-    inset: -10px -6px;
-    @variant mouse {
-      display: none;
+/* Inside a subtask or the notes, while hovered, holding focus, or with a menu open. */
+@custom-variant detail-active (&:is(:where([data-subtask], [data-notes]):is(:hover, :focus-within, :has([data-state="open"])) *));
+
+/* A subtask's menu, or Edit notes, which a mouse sees only while its line is active. It keeps its room, so revealing it never rewraps the text. */
+@utility detail-reveal {
+  @variant mouse {
+    opacity: 0;
+    @variant detail-active {
+      opacity: 1;
     }
-  }
-  &:focus-visible {
-    box-shadow: 0 0 0 2px var(--ring);
   }
 }
 

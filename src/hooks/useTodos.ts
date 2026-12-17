@@ -127,7 +127,7 @@ export function useCreateTodo() {
   });
 }
 
-type UpdateTodoArgs = TaskChanges & {
+type UpdateTodoArgs = Omit<TaskChanges, "notes" | "checklist"> & {
   id: string;
   source: string;
 };
@@ -150,7 +150,7 @@ export function sourceToQueryKey(source: string): QueryKey {
  * Refetch the given todo caches. Editing a past day can change what rolls
  * over, so also refetch every rollover preview dated after that day.
  */
-function invalidateTodos(
+export function invalidateTodos(
   queryClient: ReturnType<typeof useQueryClient>,
   ...queryKeys: QueryKey[]
 ) {
@@ -513,8 +513,8 @@ export function useSweepRollover() {
         const present = new Set(old.todos.map((t) => t.id));
         const arriving = todos
           .filter((t) => !present.has(t.id))
-          .map(({ id, text, completed, createdAt, updatedAt, priority, focused }): Todo => ({
-            id, text, completed, createdAt, updatedAt, priority, focused,
+          .map(({ id, text, completed, createdAt, updatedAt, priority, focused, notes, checklist }): Todo => ({
+            id, text, completed, createdAt, updatedAt, priority, focused, notes, checklist,
           }));
         return { ...old, todos: [...old.todos, ...arriving] };
       });

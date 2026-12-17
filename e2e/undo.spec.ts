@@ -6,7 +6,7 @@ const yesterday = formatDateKey(addDays(new Date(), -1));
 
 async function create(request: APIRequestContext, date: string) {
   const res = await request.post(`/api/todos/day/${date}`, {
-    data: { text: `e2e-undo-${crypto.randomUUID()}` },
+    data: { text: `e2e-undo-${crypto.randomUUID()}`, notes: "42", checklist: [{id:"a", text:"Hat", done:true}] },
   });
   expect(res.ok()).toBe(true);
   return (await res.json()).id as string;
@@ -67,8 +67,8 @@ test("a stale sweep skips completed tasks and Undo respects later edits and move
     })).ok()).toBe(true);
     const undo = await request.post("/api/todos/undo", { data: { token: result.undo } });
     expect((await undo.json()).restored).toBe(1);
-    expect(await read(request, yesterday, ids)).toMatchObject([{ id: edited, text, completed: false }, { id: done, completed: true }]);
-    expect(await read(request, tomorrow, ids)).toMatchObject([{ id: moved }]);
+    expect(await read(request, yesterday, ids)).toMatchObject([{ id: edited, text, completed: false, notes:"42", checklist:[{id:"a", text:"Hat", done:true}] }, { id: done, completed: true }]);
+    expect(await read(request, tomorrow, ids)).toMatchObject([{ id: moved, notes: "42", checklist: [{id:"a", text:"Hat", done:true}] }]);
     expect(await read(request, today, ids)).toEqual([]);
   } finally {
     for (const id of ids) {

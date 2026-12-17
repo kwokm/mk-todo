@@ -75,11 +75,15 @@ test("MCP and browser share the same global focus and priority", async ({ page }
   const column = page.locator(`[data-container-id="day:${date}"]`);
   try {
     const first = await call("add_task",{text:`First ${marker}`,destination:date,priority:1});
-    const second = await call("add_task",{text:`Second ${marker}`,destination:date,priority:3,focused:true});
+    const second = await call("add_task",{text:`Second ${marker}`,destination:date,priority:3,focused:true,notes:"42",checklist:[{text:"Hat"}]});
+    expect(second).toMatchObject({notes:"42",checklist:[{text:"Hat",done:false}]});
+    const checklist = [{...second.checklist[0], done:true}];
+    expect(await call("edit_task",{id:second.id,checklist})).toMatchObject({notes:"42",checklist,focused:true});
     await page.goto("/");
     const row = (id:string) => column.locator(`[data-todo-id="${id}"]`);
     await expect(column.locator("[data-todo-id]").first()).toHaveAttribute("data-todo-id",second.id);
     await expect(row(second.id)).toHaveAttribute("data-focused","true");
+    await expect(row(second.id).getByRole("button", {name:/^Details:/})).toHaveText("1/1");
     await row(first.id).getByRole("button",{name:/Priority and focus/}).click();
     const changed = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(first.id));
     const choose = page.getByRole("button",{name:/Focus now/});
