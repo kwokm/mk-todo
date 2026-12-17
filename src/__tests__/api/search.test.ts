@@ -46,6 +46,7 @@ describe("GET /api/search", () => {
       );
 
     mockRedis.get
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce([{ id: "tab1", name: "UNDERLYING", sortOrder: 0 }])
       .mockResolvedValueOnce([
         { id: "list1", tabId: "tab1", name: "Chores", sortOrder: 0 },

@@ -50,7 +50,8 @@ export async function GET(req: Request) {
   for (const { id } of located) {
     todosPipeline.hgetall(`todo:${id}`);
   }
-  const hashes = (await todosPipeline.exec()) as unknown as (Todo | null)[];
+  const [raw, focus] = await Promise.all([todosPipeline.exec(), redis.get<string>(FOCUS_KEY)]);
+  const hashes = (raw as unknown as (Todo | null)[]).map(t => t && withState(t, focus));
 
   const matches = located
     .map(({ source }, i) => (hashes[i] ? { ...hashes[i]!, source } : null))
@@ -78,7 +79,6 @@ export async function GET(req: Request) {
     listsByTab.set(tabId, (await redis.get<TodoList[]>(`tab:${tabId}:lists`)) ?? []);
   }
 
-  const focus = await redis.get<string>(FOCUS_KEY);
   const results: SearchResult[] = matches.map((m) => {
     let location = "";
     if (m.source.startsWith("list:")) {
@@ -88,7 +88,7 @@ export async function GET(req: Request) {
         listsByTab.get(tabId)?.find((l) => l.id === listId)?.name ?? listId;
       location = `${tabName} / ${listName}`;
     }
-    return { ...m, ...withState(m, focus), location };
+    return { ...m, location };
   });
 
   return NextResponse.json({ results });

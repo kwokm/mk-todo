@@ -460,3 +460,16 @@ it("exposes global focus and priority order without changing the stored order", 
   const manual = await (await getDayTodos(new Request("http://localhost?order=manual"), ctx)).json();
   expect(manual.todos.map((t: {id:string}) => t.id)).toEqual(["a","b","c"]);
 });
+
+it("keeps a numeric title usable after extracting its priority", async () => {
+  resetMocks();
+  mockRedis.zrange.mockResolvedValue(["a"]);
+  mockRedis.get.mockResolvedValue(null);
+  mockRedis.pipeline.mockReturnValue({...createPipeline(), exec: async () => [
+    {id: "a", text: 2027, priority: 2},
+  ]});
+  const res = await getDayTodos(new Request("http://localhost"), {
+    params: Promise.resolve({date:"2026-12-17"}),
+  });
+  expect((await res.json()).todos[0]).toMatchObject({text:"2027", priority:2});
+});

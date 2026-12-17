@@ -36,24 +36,13 @@ export async function GET(req: Request) {
   }
   const idsPerDay = (await idsPipeline.exec()) as unknown as string[][];
 
-  const located: { id: string; fromSource: string }[] = [];
-  dates.forEach((date, i) => {
-    for (const id of idsPerDay[i] ?? []) {
-      located.push({ id, fromSource: `day:${date}` });
-    }
-  });
-
-  if (!located.length) {
-    return NextResponse.json({ todos: [] });
-  }
+  const ids = idsPerDay.flat();
+  if (!ids.length) return NextResponse.json({ todos: [] });
 
   const todosPipeline = redis.pipeline();
-  for (const { id } of located) {
-    todosPipeline.hgetall(`todo:${id}`);
-  }
-  const results = (await todosPipeline.exec()) as unknown as (Todo | null)[];
-
-  const focus = await redis.get<string>(FOCUS_KEY);
+  for (const id of ids) todosPipeline.hgetall(`todo:${id}`);
+  const [raw, focus] = await Promise.all([todosPipeline.exec(), redis.get<string>(FOCUS_KEY)]);
+  const results = raw as unknown as (Todo | null)[];
   let offset = 0;
   const todos = dates.flatMap((date, index) => {
     const start = offset;

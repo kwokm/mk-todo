@@ -25,7 +25,10 @@ export function taskChanges(input: TaskChanges): TaskChanges | null {
 
 /** Focus lives in one pointer, so switching tasks never needs two hash edits. */
 export function withState(todo: Todo, focus: string | null): Todo {
-  return { ...todo, priority: todo.priority ?? null, focused: !todo.completed && focus === todo.id };
+  // The Redis client decodes JSON-looking hash fields, including plain
+  // numbers such as the remaining title after "2027 !2" is parsed.
+  const text = typeof todo.text === "string" ? todo.text : JSON.stringify(todo.text) ?? "";
+  return { ...todo, text, priority: todo.priority ?? null, focused: !todo.completed && focus === todo.id };
 }
 
 export async function readTasks(source: string, req: Request) {
