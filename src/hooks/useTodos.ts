@@ -100,7 +100,7 @@ export function useCreateTodo() {
     },
     onSettled: (_data, _err, _vars, context) => {
       if (context?.queryKey) {
-        queryClient.invalidateQueries({ queryKey: context.queryKey });
+        invalidateTodos(queryClient, context.queryKey);
       }
     },
   });
@@ -124,6 +124,28 @@ export function sourceToQueryKey(source: string): QueryKey {
   }
   const parts = source.slice(5).split(":");
   return ["listTodos", parts[0], parts[1]];
+}
+
+/**
+ * Refetch the given todo caches. Editing a past day can change what rolls
+ * over, so also refetch every rollover preview dated after that day.
+ */
+function invalidateTodos(
+  queryClient: ReturnType<typeof useQueryClient>,
+  ...queryKeys: QueryKey[]
+) {
+  for (const queryKey of queryKeys) {
+    queryClient.invalidateQueries({ queryKey });
+  }
+  const days = queryKeys
+    .filter((key) => key[0] === "dayTodos")
+    .map((key) => key[1] as string);
+  if (!days.length) return;
+  queryClient.invalidateQueries({
+    queryKey: ["rollover"],
+    predicate: ({ queryKey: [, today] }) =>
+      typeof today === "string" && days.some((day) => day < today),
+  });
 }
 
 export function useUpdateTodo() {
@@ -166,7 +188,7 @@ export function useUpdateTodo() {
     },
     onSettled: (_data, _err, _vars, context) => {
       if (context?.queryKey) {
-        queryClient.invalidateQueries({ queryKey: context.queryKey });
+        invalidateTodos(queryClient, context.queryKey);
       }
     },
   });
@@ -215,7 +237,7 @@ export function useDeleteTodo() {
     },
     onSettled: (_data, _err, _vars, context) => {
       if (context?.queryKey) {
-        queryClient.invalidateQueries({ queryKey: context.queryKey });
+        invalidateTodos(queryClient, context.queryKey);
       }
     },
   });
@@ -303,8 +325,7 @@ export function useMoveTodo() {
     },
     onSettled: (_data, _err, _vars, context) => {
       if (context) {
-        queryClient.invalidateQueries({ queryKey: context.fromQueryKey });
-        queryClient.invalidateQueries({ queryKey: context.toQueryKey });
+        invalidateTodos(queryClient, context.fromQueryKey, context.toQueryKey);
       }
     },
   });
@@ -406,7 +427,7 @@ export function useReorderTodo() {
     },
     onSettled: (_data, _err, _vars, context) => {
       if (context?.queryKey) {
-        queryClient.invalidateQueries({ queryKey: context.queryKey });
+        invalidateTodos(queryClient, context.queryKey);
       }
     },
   });

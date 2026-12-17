@@ -1,0 +1,88 @@
+import type { ReactNode } from "react";
+import { renderHook } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  useCreateTodo,
+  useDeleteTodo,
+  useMoveTodo,
+  useReorderTodo,
+  useUpdateTodo,
+} from "@/hooks/useTodos";
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+const TODAY = "2026-12-03";
+const YESTERDAY = "2026-12-02";
+const LIST = "list:tab1:list1";
+
+let queryClient: QueryClient;
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+);
+
+const stale = (todayKey: string) =>
+  queryClient.getQueryState(["rollover", todayKey])?.isInvalidated;
+
+function hook<T>(useHook: () => T): T {
+  return renderHook(useHook, { wrapper }).result.current;
+}
+
+beforeEach(() => {
+  queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  queryClient.setQueryData(["rollover", TODAY], { todos: [] });
+  queryClient.setQueryData(["rollover", "2026-12-01"], { todos: [] });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok: true, json: async () => ({ id: "x", success: true }) }))
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("todo mutations refresh the rollover preview", () => {
+  it.each([
+    ["create", () => hook(useCreateTodo).mutateAsync({ text: "t", source: { type: "day", date: YESTERDAY } })],
+    ["update", () => hook(useUpdateTodo).mutateAsync({ id: "a", source: `day:${YESTERDAY}`, completed: true })],
+    ["delete", () => hook(useDeleteTodo).mutateAsync({ id: "a", source: `day:${YESTERDAY}` })],
+    ["reorder", () => hook(useReorderTodo).mutateAsync({ source: `day:${YESTERDAY}`, todoIds: ["a"] })],
+    ["move in", () => hook(useMoveTodo).mutateAsync({ todoId: "a", fromSource: LIST, toSource: `day:${YESTERDAY}` })],
+    ["move out", () => hook(useMoveTodo).mutateAsync({ todoId: "a", fromSource: `day:${YESTERDAY}`, toSource: LIST })],
+  ])("%s on a past day", async (_name, mutate) => {
+    await mutate();
+    expect(stale(TODAY)).toBe(true);
+  });
+
+  it("only refreshes previews dated after the edited day", async () => {
+    await hook(useUpdateTodo).mutateAsync({ id: "a", source: `day:${YESTERDAY}`, completed: true });
+    expect(stale(TODAY)).toBe(true);
+    expect(stale("2026-12-01")).toBe(false);
+  });
+
+  it("skips rollover queries without a date key", async () => {
+    queryClient.setQueryData(["rollover"], { todos: [] });
+    queryClient.setQueryData(["rollover", 20261203], { todos: [] });
+    await hook(useUpdateTodo).mutateAsync({ id: "a", source: `day:${YESTERDAY}`, completed: true });
+    expect(queryClient.getQueryState(["rollover"])?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(["rollover", 20261203])?.isInvalidated).toBe(false);
+  });
+
+  it("also refreshes after a failed write", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, json: async () => ({}) })));
+    await expect(
+      hook(useDeleteTodo).mutateAsync({ id: "a", source: `day:${YESTERDAY}` })
+    ).rejects.toThrow();
+    expect(stale(TODAY)).toBe(true);
+  });
+
+  it.each([
+    ["today", `day:${TODAY}`],
+    ["a list", LIST],
+  ])("leaves it alone for edits on %s", async (_name, source) => {
+    await hook(useUpdateTodo).mutateAsync({ id: "a", source, text: "t" });
+    await hook(useMoveTodo).mutateAsync({ todoId: "a", fromSource: source, toSource: LIST });
+    expect(stale(TODAY)).toBe(false);
+  });
+});
