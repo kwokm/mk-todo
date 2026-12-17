@@ -100,3 +100,23 @@ it("discovers the active task and available options without a destination", asyn
   expect(data.currentFocus).toMatchObject({id:"active", focused:true, priority:3});
   expect(data.taskOptions.priorities.map((p: {level:number}) => p.level)).toEqual([1,2,3,4,5]);
 });
+
+it("creates and edits details without dropping numeric notes or subtask IDs", async () => {
+  const added = await call("add_task", {text:"Pack", notes:"42", checklist:[{text:"Hat"}]});
+  expect(added.isError).toBeFalsy();
+  const task = JSON.parse((added.content as {text:string}[])[0].text);
+  expect(task).toMatchObject({notes:"42", checklist:[{id:expect.any(String),text:"Hat",done:false}]});
+  const checklist = [{...task.checklist[0], done:true}];
+  vi.mocked(redis.eval).mockResolvedValueOnce({...task, notes:{v:"42"}, checklist:JSON.stringify(checklist)});
+  const edited = await call("edit_task", {id:task.id, checklist});
+  expect(JSON.parse((edited.content as {text:string}[])[0].text)).toMatchObject({notes:"42", checklist});
+  expect(JSON.parse(String(vi.mocked(redis.eval).mock.calls[0][2]?.[1]))).toEqual({checklist:JSON.stringify(checklist)});
+});
+
+it("rejects malformed details before writing, even alongside a valid title", async () => {
+  const item = {id:"a", text:"Hat", done:false};
+  for (const bad of [{notes:"x".repeat(5001)}, {checklist:[item,item]}, {checklist:[{text:" "}]}]) {
+    expect((await call("add_task", {text:"Pack", ...bad})).isError).toBe(true);
+  }
+  expect(pipe.hset).not.toHaveBeenCalled();
+});

@@ -1,7 +1,15 @@
 export type Priority = 1 | 2 | 3 | 4 | 5;
-export type TaskChanges = Partial<Pick<Todo, "text" | "completed" | "priority" | "focused">>;
+export type TaskChanges = Partial<Pick<Todo, "text" | "completed" | "priority" | "focused" | "notes" | "checklist">>;
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
 
 export interface Todo {
+  notes?: string;
+  checklist?: ChecklistItem[];
   id: string;
   text: string;
   completed: boolean;

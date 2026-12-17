@@ -9,7 +9,8 @@ import { searchDate } from "@/lib/search-date";
 import { FOCUS_KEY, withState } from "@/lib/task-store";
 import { priorities } from "@/lib/task-state";
 import type { Tab, Todo, TodoList, TaskChanges } from "@/lib/types";
-import { formatDateKey } from "@/lib/utils";
+import { CHECKLIST_ITEM_MAX_LENGTH, CHECKLIST_MAX_ITEMS, NOTES_MAX_LENGTH } from "@/lib/details";
+import { formatDateKey, generateId } from "@/lib/utils";
 import { isValidId, isValidText } from "@/lib/validation";
 
 const destination = z.string().trim().min(1).optional().describe(
@@ -17,11 +18,29 @@ const destination = z.string().trim().min(1).optional().describe(
 );
 const text = z.string().max(500).refine(isValidText, "Provide nonblank task text.");
 const state = {
+  notes: z.string().max(NOTES_MAX_LENGTH).optional()
+    .describe("Markdown notes. Empty string clears notes. Omit to preserve."),
+  checklist: z.array(z.object({
+    id: z.string().refine(isValidId).optional(),
+    text: z.string().trim().min(1).max(CHECKLIST_ITEM_MAX_LENGTH),
+    done: z.boolean().optional(),
+  }).strict()).max(CHECKLIST_MAX_ITEMS).optional()
+    .describe("Replaces all subtasks in order. Read first and keep existing IDs and done values. Omit id for new items. [] clears all. Omit checklist to preserve."),
   priority: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).nullable().optional()
     .describe("1 urgent, 2 high, 3 medium, 4 low, 5 lowest. Use null to clear. Omit to preserve."),
   focused: z.boolean().optional()
     .describe("True moves this unfinished task to the top and replaces global focus. False releases this task. Omit to preserve."),
 };
+type TaskInput = Omit<TaskChanges, "checklist"> & { checklist?: z.infer<typeof state.checklist> };
+
+function taskFields(values: TaskInput): TaskChanges {
+  const { checklist, ...fields } = values;
+  return {
+    ...fields,
+    ...(checklist && { checklist: checklist.map(({ id = generateId(), text, done = false }) => ({ id, text, done })) }),
+  };
+}
+
 const read = { readOnlyHint: true, openWorldHint: false };
 const write = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
@@ -78,7 +97,7 @@ async function result(run: () => Promise<Response>) {
 }
 
 export function createServer(timeZone?: string) {
-  const server = new McpServer({ name: "mk-todo", version: "1.1.0" });
+  const server = new McpServer({ name: "mk-todo", version: "1.2.0" });
   server.registerTool("list_destinations", {
     description: "Get today's date, tabs and list keys (including empty lists), task options and the current global focus.",
     inputSchema: z.object({}).strict(), annotations: read,
@@ -89,6 +108,9 @@ export function createServer(timeZone?: string) {
     return Response.json({
       taskOptions: {
         priorities,
+        notesMaxLength: NOTES_MAX_LENGTH,
+        checklistMaxItems: CHECKLIST_MAX_ITEMS,
+        checklistItemMaxLength: CHECKLIST_ITEM_MAX_LENGTH,
         clearPriority: null,
         focused: "One unfinished task globally. !now sets focus. Completion clears it.",
       },
@@ -103,7 +125,7 @@ export function createServer(timeZone?: string) {
   }));
 
   server.registerTool("list_tasks", {
-    description: "Read a day or list in display order with IDs, completion, priority and focus. Focus first, then priorities within each heading.",
+    description: "Read a day or list in display order with IDs, completion, priority, focus, notes and subtasks. Focus first, then priorities within each heading.",
     inputSchema: z.object({ destination }).strict(), annotations: read,
   }, ({ destination }) => result(() => tasks(calendarToday(timeZone), destination)));
 
@@ -113,12 +135,12 @@ export function createServer(timeZone?: string) {
   }, ({ query }) => result(() => search(new Request(`http://localhost/api/search?q=${encodeURIComponent(query)}`))));
 
   server.registerTool("add_task", {
-    description: "Add one task to a day or list with optional priority and focus. Returns the new task with its ID. Do not repeat a successful call.",
+    description: "Add one task to a day or list with optional priority, focus, Markdown notes and subtasks. Returns the new task with its ID. Do not repeat a successful call.",
     inputSchema: z.object({ text, destination, ...state }).strict(), annotations: { ...write, idempotentHint: false },
-  }, ({ destination, ...values }) => result(() => tasks(calendarToday(timeZone), destination, values)));
+  }, ({ destination, ...values }) => result(() => tasks(calendarToday(timeZone), destination, taskFields(values))));
 
   server.registerTool("edit_task", {
-    description: "Edit text, priority, focus or completion by ID. Supply only changed fields. Completing clears focus. Reopen with completed=false.",
+    description: "Edit text, priority, focus, completion, notes or the full checklist by ID. Supply only changed fields. Completing clears focus. Reopen with completed=false.",
     inputSchema: z.object({
       id: z.string().refine(isValidId, "Invalid task ID."),
       text: text.optional(),
@@ -126,7 +148,7 @@ export function createServer(timeZone?: string) {
       ...state,
     }).strict(),
     annotations: write,
-  }, ({ id, ...changes }) => result(() => PATCH(request("PATCH", changes), { params: Promise.resolve({ id }) })));
+  }, ({ id, ...changes }) => result(() => PATCH(request("PATCH", taskFields(changes)), { params: Promise.resolve({ id }) })));
 
   return server;
 }

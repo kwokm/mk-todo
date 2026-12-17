@@ -102,7 +102,7 @@ Install the app's development dependencies with `bun install --frozen-lockfile -
 | `list_tasks` | `{"destination":"tomorrow"}` | Reads the day or list in display order. |
 | `search_tasks` | `{"query":"dentist"}` | Finds up to 20 matches across days and lists. Use at least two characters. |
 | `add_task` | `{"text":"Book dentist","destination":"2027-01-19","priority":2}` | Appends a task and returns its ID. |
-| `edit_task` | `{"id":"TASK_ID","focused":true}` | Changes text, completion, priority or focus. Omitted fields are preserved. |
+| `edit_task` | `{"id":"TASK_ID","focused":true}` | Changes text, completion, priority, focus, notes or subtasks. Omitted fields are preserved. |
 
 Omitting the destination uses today in the time zone reported by `list_destinations`. For a named list, copy the exact `list:tabId:listId` key from `list_destinations`. For an edit, match the ID and location first. If a write times out, check whether it landed before retrying. The server exposes no delete tool. Refresh an open browser view to see external edits immediately.
 
@@ -112,3 +112,12 @@ Omitting the destination uses today in the time zone reported by `list_destinati
 Type `!1` (urgent), `!2` (high), `!3` (medium), `!4` (low), `!5` (lowest) or `!now` (focus) as separate words anywhere in a task. Click the target or priority number for the same choices. Editing puts the shortcuts first. Remove them to clear. Priorities sort within headings. One focused task rises above its column until released, completed or replaced.
 
 Both MCP write tools accept `priority` as 1 through 5 or null to clear and `focused` as true or false. Prefer those fields over embedding shortcuts in text. Explicit fields win. Plain title edits preserve both states. Use `completed: false` to reopen. Headings cannot be ranked or focused.
+
+
+### Notes and subtasks
+
+Open **Add details** on a task to write Markdown notes or a checklist. Click the notes icon or the completed count to reopen it. Notes save on blur or Cmd/Ctrl+Enter. Enter adds a subtask. Use the subtask menu or Alt+↑/↓ to reorder. Checking every item leaves the parent task open.
+
+Both MCP write tools accept `notes` (up to 5,000 characters) and `checklist` (up to 50 items, 200 characters each). For example, `add_task` accepts `{"text":"Pack","notes":"Gate **4**","checklist":[{"text":"Passport"}]}`. New items receive IDs and default to unfinished.
+
+A supplied checklist replaces the full list. Read the latest task before editing and send all items in order, preserving their `id`, `text` and `done` fields. Omitted fields on the parent stay unchanged. To clear notes send `""`. To clear subtasks send `[]`.
