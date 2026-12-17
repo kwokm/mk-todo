@@ -24,5 +24,5 @@ it("rejects expired and already used tokens", async () => {
 it("reports how many tasks were actually restored", async () => {
   evaluate.mockResolvedValueOnce(2);
   expect(await (await undo("valid")).json()).toEqual({ success: true, restored: 2 });
-  expect(evaluate).toHaveBeenCalledWith(expect.any(String), ["undo:valid"], []);
+  expect(evaluate).toHaveBeenCalledWith(expect.any(String), ["undo:valid", "task-focus"], []);
 });

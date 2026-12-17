@@ -1,3 +1,5 @@
+import { FOCUS_KEY, withState } from "@/lib/task-store";
+import { displayTodos } from "@/lib/task-state";
 import { NextResponse } from "next/server";
 import { redis } from "@/lib/redis";
 import { isValidDateKey, isValidId } from "@/lib/validation";
@@ -51,15 +53,16 @@ export async function GET(req: Request) {
   }
   const results = (await todosPipeline.exec()) as unknown as (Todo | null)[];
 
-  const todos = located
-    .map(({ fromSource }, i) =>
-      results[i] ? { ...results[i], fromSource } : null
-    )
-    .filter(
-      (t): t is Todo & { fromSource: string } =>
-        !!t && !t.completed && !t.text.startsWith("# ")
-    );
-
+  const focus = await redis.get<string>(FOCUS_KEY);
+  let offset = 0;
+  const todos = dates.flatMap((date, index) => {
+    const start = offset;
+    offset += idsPerDay[index]?.length ?? 0;
+    const rows = results.slice(start, offset).flatMap(t => t ? [withState(t, focus)] : []);
+    return displayTodos(rows)
+      .filter(t => !t.completed && !t.text.startsWith("# "))
+      .map(t => ({ ...t, fromSource: `day:${date}` }));
+  });
   return NextResponse.json({ todos });
 }
 

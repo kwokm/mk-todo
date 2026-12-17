@@ -1,3 +1,4 @@
+import { FOCUS_KEY, withState } from "@/lib/task-store";
 import { NextResponse } from "next/server";
 import { redis } from "@/lib/redis";
 import type { Tab, Todo, TodoList } from "@/lib/types";
@@ -77,6 +78,7 @@ export async function GET(req: Request) {
     listsByTab.set(tabId, (await redis.get<TodoList[]>(`tab:${tabId}:lists`)) ?? []);
   }
 
+  const focus = await redis.get<string>(FOCUS_KEY);
   const results: SearchResult[] = matches.map((m) => {
     let location = "";
     if (m.source.startsWith("list:")) {
@@ -86,7 +88,7 @@ export async function GET(req: Request) {
         listsByTab.get(tabId)?.find((l) => l.id === listId)?.name ?? listId;
       location = `${tabName} / ${listName}`;
     }
-    return { ...m, location };
+    return { ...m, ...withState(m, focus), location };
   });
 
   return NextResponse.json({ results });

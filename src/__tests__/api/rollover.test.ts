@@ -2,6 +2,7 @@ import { vi, describe, it, expect, beforeEach } from "vitest";
 
 const { mockRedis } = vi.hoisted(() => ({
   mockRedis: {
+    get: vi.fn(),
     eval: vi.fn(),
     pipeline: vi.fn(),
   },

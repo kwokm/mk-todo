@@ -187,13 +187,7 @@ describe("PATCH /api/todos/:id", () => {
   beforeEach(() => resetMocks());
 
   it("updates todo text", async () => {
-    mockRedis.hgetall.mockResolvedValue({
-      id: "t1",
-      text: "Old",
-      completed: "false",
-      createdAt: "x",
-      updatedAt: "x",
-    });
+    mockRedis.eval.mockResolvedValueOnce({ text: "New text" });
     const req = new Request("http://localhost", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -203,17 +197,12 @@ describe("PATCH /api/todos/:id", () => {
       params: Promise.resolve({ id: "t1" }),
     });
     const data = await res.json();
+    expect(JSON.parse(mockRedis.eval.mock.calls[0][2][1])).toEqual({ text: "New text" });
     expect(data.text).toBe("New text");
   });
 
   it("toggles completed status", async () => {
-    mockRedis.hgetall.mockResolvedValue({
-      id: "t1",
-      text: "Test",
-      completed: "false",
-      createdAt: "x",
-      updatedAt: "x",
-    });
+    mockRedis.eval.mockResolvedValueOnce({ completed: true });
     const req = new Request("http://localhost", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -223,11 +212,12 @@ describe("PATCH /api/todos/:id", () => {
       params: Promise.resolve({ id: "t1" }),
     });
     const data = await res.json();
+    expect(JSON.parse(mockRedis.eval.mock.calls[0][2][1])).toEqual({ completed: true });
     expect(data.completed).toBe(true);
   });
 
   it("returns 404 for unknown todo", async () => {
-    mockRedis.hgetall.mockResolvedValue(null);
+    mockRedis.eval.mockResolvedValueOnce(-1);
     const req = new Request("http://localhost", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -268,7 +258,7 @@ describe("DELETE /api/todos/:id", () => {
     const data = await res.json();
     expect(data.undo).toEqual(expect.any(String));
     expect(mockRedis.eval).toHaveBeenCalledWith(
-      expect.any(String), ["day:2025-01-15", "todo:t1", `undo:${data.undo}`], ["t1", "120"]
+      expect.any(String), ["day:2025-01-15", "todo:t1", `undo:${data.undo}`, "task-focus"], ["t1", "120"]
     );
     expect(data.success).toBe(true);
   });
@@ -435,4 +425,38 @@ it("does not check off a task from a stale rollover preview after it moved", asy
   const res = await patchTodo(req, { params: Promise.resolve({ id: "t1" }) });
   expect(res.status).toBe(409);
   expect(mockRedis.hset).not.toHaveBeenCalled();
+});
+
+it.each([{priority: 0}, {priority: 4}, {priority: "1"}, {focused: "yes"}, {text: "!1 !now"}, {text: "# Title", focused: true}])(
+  "rejects invalid state without writing (%o)", async (extra) => {
+    resetMocks();
+    const res = await postDayTodo(new Request("http://localhost", {
+      method: "POST", body: JSON.stringify({text: "Plan", ...extra}),
+    }), { params: Promise.resolve({ date: "2026-12-17" }) });
+    expect(res.status).toBe(400);
+    expect(mockRedis.eval).not.toHaveBeenCalled();
+    expect(mockRedis.pipeline).not.toHaveBeenCalled();
+  }
+);
+
+it("parses priority in named lists and returns normalized state", async () => {
+  resetMocks();
+  const res = await postListTodo(new Request("http://localhost", {
+    method: "POST", body: JSON.stringify({ text: "Write !2 tests" }),
+  }), { params: Promise.resolve({ tabId: "t", listId: "l" }) });
+  expect(await res.json()).toMatchObject({ text: "Write tests", priority: 2, focused: false });
+});
+
+it("exposes global focus and priority order without changing the stored order", async () => {
+  resetMocks();
+  mockRedis.zrange.mockResolvedValue(["a", "b", "c"]);
+  mockRedis.get.mockResolvedValue("c");
+  mockRedis.pipeline.mockReturnValue({...createPipeline(), exec: async () => [
+    {id: "a", text: "A"}, {id: "b", text: "B", priority: 1}, {id: "c", text: "C"},
+  ]});
+  const ctx = {params: Promise.resolve({date:"2026-12-17"})};
+  const { todos } = await (await getDayTodos(new Request("http://localhost"), ctx)).json();
+  expect(todos).toMatchObject([{id:"c", focused:true}, {id:"b", priority:1}, {id:"a", priority:null}]);
+  const manual = await (await getDayTodos(new Request("http://localhost?order=manual"), ctx)).json();
+  expect(manual.todos.map((t: {id:string}) => t.id)).toEqual(["a","b","c"]);
 });

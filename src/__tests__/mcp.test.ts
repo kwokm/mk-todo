@@ -5,7 +5,7 @@ import { createServer } from "../../mcp/server";
 import { redis } from "@/lib/redis";
 
 vi.mock("@/lib/redis", () => ({
-  redis: { get: vi.fn(), pipeline: vi.fn(), zrange: vi.fn(), hgetall: vi.fn(), hset: vi.fn(), keys: vi.fn() },
+  redis: { eval: vi.fn(), get: vi.fn(), pipeline: vi.fn(), zrange: vi.fn(), hgetall: vi.fn(), hset: vi.fn(), keys: vi.fn() },
 }));
 
 let client: Client;
@@ -53,17 +53,17 @@ it.each(["2026-02-30", "list:home:missing", "not a day", ""])("refuses %s withou
 });
 
 it("edits only supplied fields, including reopening", async () => {
-  vi.mocked(redis.hgetall).mockResolvedValue({ id: "t", text: "Tea", completed: true });
+  vi.mocked(redis.eval).mockResolvedValue({ id: "t", text: "Tea", completed: false });
   expect((await call("edit_task", { id: "t", completed: false })).isError).toBeFalsy();
-  expect(redis.hset).toHaveBeenCalledWith("todo:t", { completed: false, updatedAt: expect.any(String) });
+  expect(redis.eval).toHaveBeenCalledWith(expect.any(String), ["todo:t", "task-focus"], ["t", JSON.stringify({ completed: false }), expect.any(String)]);
 });
 
 it("does not write on invalid input or recreate a deleted task", async () => {
-  vi.mocked(redis.hgetall).mockResolvedValue(null);
+  vi.mocked(redis.eval).mockResolvedValue(-1);
   for (const args of [{ id: "t" }, { id: "x:y", text: "X" }, { id: "t", text: " " }, { id: "gone", text: "X" }]) {
     expect((await call("edit_task", args)).isError).toBe(true);
   }
-  expect(redis.hset).not.toHaveBeenCalled();
+  expect(redis.eval).toHaveBeenCalledTimes(1);
 });
 
 it("keeps backend errors out of tool results", async () => {

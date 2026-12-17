@@ -1,3 +1,4 @@
+import { FOCUS_KEY } from "./task-store";
 import { redis } from "@/lib/redis";
 
 // Give a six-second toast time to be paused by hover, focus or a slow network.
@@ -13,12 +14,14 @@ export async function deleteWithUndo(source: string, id: string) {
     local fields = redis.call("HGETALL", KEYS[2])
     if #fields == 0 then return 0 end
     local record = {source = KEYS[1], id = ARGV[1], score = score, fields = fields}
+    record.focused = redis.call("GET", KEYS[4]) == ARGV[1]
     redis.call("SET", KEYS[3], cjson.encode(record), "EX", ARGV[2])
+    if record.focused then redis.call("DEL", KEYS[4]) end
     redis.call("ZREM", KEYS[1], ARGV[1])
     redis.call("DEL", KEYS[2])
     return 1
     `,
-    [source, `todo:${id}`, `undo:${token}`],
+    [source, `todo:${id}`, `undo:${token}`, FOCUS_KEY],
     [id, TTL]
   );
   return deleted ? token : undefined;
@@ -82,6 +85,7 @@ export function undoChange(token: string) {
       if allowed and redis.call("EXISTS", key) == 0 then
         redis.call("HSET", key, unpack(record.fields))
         redis.call("ZADD", record.source, record.score, record.id)
+        if record.focused then redis.call("SET", KEYS[2], record.id, "NX") end
         restored = 1
       end
     else
@@ -100,7 +104,7 @@ export function undoChange(token: string) {
     redis.call("DEL", KEYS[1])
     return restored
     `,
-    [`undo:${token}`],
+    [`undo:${token}`, FOCUS_KEY],
     []
   );
 }
