@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CommandPalette } from "@/components/CommandPalette";
-import { FLASH_TODO_EVENT } from "@/lib/flash";
+import { FLASH_TODO_EVENT, type FlashTodoDetail } from "@/lib/flash";
 import type { Tab } from "@/lib/types";
 
 type Result = {
@@ -74,10 +74,17 @@ const status = () => screen.getByRole("status");
 const optionNames = () => screen.queryAllByRole("option").map((o) => o.textContent);
 
 describe("CommandPalette", () => {
+  // No TodoItem is mounted in these tests. Acknowledge the flash as the
+  // destination row would, so retries cannot outlive the jsdom window.
+  function acknowledgeFlash(event: Event) {
+    (event as CustomEvent<FlashTodoDetail>).detail.handled = true;
+  }
   beforeAll(() => {
+    window.addEventListener(FLASH_TODO_EVENT, acknowledgeFlash);
     // jsdom has no layout, so no scrollIntoView.
     Element.prototype.scrollIntoView = vi.fn();
   });
+  afterAll(() => window.removeEventListener(FLASH_TODO_EVENT, acknowledgeFlash));
   afterEach(() => vi.unstubAllGlobals());
 
   describe("commands", () => {
