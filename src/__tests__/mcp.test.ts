@@ -72,3 +72,31 @@ it("keeps backend errors out of tool results", async () => {
   expect(result.isError).toBe(true);
   expect(JSON.stringify(result)).not.toContain("private connection");
 });
+
+it("advertises and accepts priority and global focus on both writes", async () => {
+  const { tools } = await client.listTools();
+  for (const name of ["add_task", "edit_task"]) {
+    const fields = tools.find(t => t.name === name)!.inputSchema.properties;
+    expect(fields).toHaveProperty("priority");
+    expect(fields).toHaveProperty("focused");
+    for (const bad of [{priority: 4}, {priority: "1"}, {focused: 1}]) {
+      expect((await call(name, {...(name === "edit_task" ? {id: "a"} : {text:"Task"}), ...bad})).isError).toBe(true);
+    }
+  }
+  const added = await call("add_task", {text: "Test focus", priority: 2, focused: true});
+  expect(added.isError).toBeFalsy();
+  expect(JSON.parse((added.content as {text:string}[])[0].text)).toMatchObject({ priority: 2, focused: true });
+  vi.mocked(redis.eval).mockResolvedValueOnce({id:"a", priority:null, focused:false});
+  expect((await call("edit_task", {id:"a", priority:null, focused:false})).isError).toBeFalsy();
+  expect(redis.eval).toHaveBeenLastCalledWith(expect.any(String), ["todo:a","task-focus"],
+    ["a", JSON.stringify({priority:0,focused:false}), expect.any(String)]);
+});
+
+it("discovers the active task and available options without a destination", async () => {
+  vi.mocked(redis.get).mockImplementation(async key => key === "tabs" ? [] : "active");
+  vi.mocked(redis.hgetall).mockResolvedValue({id:"active", text:"Focus", priority:3, completed:false});
+  const result = await call("list_destinations");
+  const data = JSON.parse((result.content as {text:string}[])[0].text);
+  expect(data.currentFocus).toMatchObject({id:"active", focused:true, priority:3});
+  expect(data.taskOptions.priorities.map((p: {level:number}) => p.level)).toEqual([1,2,3]);
+});

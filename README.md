@@ -94,10 +94,17 @@ Install the app's development dependencies with `bun install --frozen-lockfile -
 
 | Tool | Example arguments | Behavior |
 | --- | --- | --- |
-| `list_destinations` | `{}` | Returns local today, tabs and list keys, including empty lists. |
+| `list_destinations` | `{}` | Returns local today, tabs, list keys, task options and currentFocus. |
 | `list_tasks` | `{"destination":"tomorrow"}` | Reads the day or list in display order. |
 | `search_tasks` | `{"query":"dentist"}` | Finds up to 20 matches across days and lists. Use at least two characters. |
-| `add_task` | `{"text":"Book dentist","destination":"2027-01-19"}` | Appends a task and returns its ID. |
-| `edit_task` | `{"id":"TASK_ID","completed":true}` | Changes text, completion, or both. Use `false` to reopen. |
+| `add_task` | `{"text":"Book dentist","destination":"2027-01-19","priority":2}` | Appends a task and returns its ID. |
+| `edit_task` | `{"id":"TASK_ID","focused":true}` | Changes text, completion, priority or focus. Omitted fields are preserved. |
 
 Omitting the destination uses today in the time zone reported by `list_destinations`. For a named list, copy the exact `list:tabId:listId` key from `list_destinations`. For an edit, match the ID and location first. If a write times out, check whether it landed before retrying. The server exposes no delete tool. Refresh an open browser view to see external edits immediately.
+
+
+### Priority and focus
+
+Type `!1` (high), `!2` (medium), `!3` (low) or `!now` (focus) as separate words anywhere in a task. Click the target or priority number for the same choices. Editing puts the shortcuts first. Remove them to clear. Priorities sort within headings. One focused task rises above its column until released, completed or replaced.
+
+Both MCP write tools accept `priority` as 1, 2, 3 or null to clear and `focused` as true or false. Prefer those fields over embedding shortcuts in text. Explicit fields win. Plain title edits preserve both states. Use `completed: false` to reopen. Headings cannot be ranked or focused.

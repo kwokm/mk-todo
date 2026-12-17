@@ -6,7 +6,9 @@ import { PATCH } from "@/app/api/todos/[id]/route";
 import { GET as search } from "@/app/api/search/route";
 import { redis } from "@/lib/redis";
 import { searchDate } from "@/lib/search-date";
-import type { Tab, TodoList } from "@/lib/types";
+import { FOCUS_KEY, withState } from "@/lib/task-store";
+import { priorities } from "@/lib/task-state";
+import type { Tab, Todo, TodoList, TaskChanges } from "@/lib/types";
 import { formatDateKey } from "@/lib/utils";
 import { isValidId, isValidText } from "@/lib/validation";
 
@@ -14,6 +16,12 @@ const destination = z.string().trim().min(1).optional().describe(
   "Defaults to today in the time zone returned by list_destinations. Use YYYY-MM-DD, tomorrow, a day:YYYY-MM-DD key, or an exact list:tabId:listId from list_destinations."
 );
 const text = z.string().max(500).refine(isValidText, "Provide nonblank task text.");
+const state = {
+  priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable().optional()
+    .describe("1 high, 2 medium, 3 low. Use null to clear. Omit to preserve."),
+  focused: z.boolean().optional()
+    .describe("True moves this unfinished task to the top and replaces global focus. False releases this task. Omit to preserve."),
+};
 const read = { readOnlyHint: true, openWorldHint: false };
 const write = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
@@ -37,8 +45,8 @@ function calendarToday(timeZone?: string) {
   return new Date(part("year"), part("month") - 1, part("day"));
 }
 
-async function tasks(today: Date, target = "today", value?: string): Promise<Response> {
-  const req = value === undefined ? request("GET") : request("POST", { text: value });
+async function tasks(today: Date, target = "today", value?: TaskChanges): Promise<Response> {
+  const req = value === undefined ? request("GET") : request("POST", value);
   if (target.startsWith("list:")) {
     const parts = target.split(":");
     const [, tabId, listId] = parts;
@@ -70,13 +78,21 @@ async function result(run: () => Promise<Response>) {
 }
 
 export function createServer(timeZone?: string) {
-  const server = new McpServer({ name: "mk-todo", version: "1.0.0" });
+  const server = new McpServer({ name: "mk-todo", version: "1.1.0" });
   server.registerTool("list_destinations", {
-    description: "Get today's date and tabs with their list names and destination keys, including empty lists.",
+    description: "Get today's date, tabs and list keys (including empty lists), task options and the current global focus.",
     inputSchema: z.object({}).strict(), annotations: read,
   }, () => result(async () => {
     const tabs = (await redis.get<Tab[]>("tabs")) ?? [];
+    const focus = await redis.get<string>(FOCUS_KEY);
+    const current = focus ? await redis.hgetall<Todo & Record<string, unknown>>(`todo:${focus}`) : null;
     return Response.json({
+      taskOptions: {
+        priorities,
+        clearPriority: null,
+        focused: "One unfinished task globally. !now sets focus. Completion clears it.",
+      },
+      currentFocus: current && !current.completed ? withState(current, focus) : null,
       today: formatDateKey(calendarToday(timeZone)),
       timeZone: timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       tabs: await Promise.all(tabs.map(async tab => ({
@@ -87,26 +103,27 @@ export function createServer(timeZone?: string) {
   }));
 
   server.registerTool("list_tasks", {
-    description: "Read a day or list in display order with task IDs and completion status.",
+    description: "Read a day or list in display order with IDs, completion, priority and focus. Focus first, then priorities within each heading.",
     inputSchema: z.object({ destination }).strict(), annotations: read,
   }, ({ destination }) => result(() => tasks(calendarToday(timeZone), destination)));
 
   server.registerTool("search_tasks", {
-    description: "Find up to 20 tasks by case-insensitive text across all days and lists. Use the returned ID to edit.",
+    description: "Find up to 20 tasks by case-insensitive text across all days and lists. Includes priority and focus. Use the returned ID to edit.",
     inputSchema: z.object({ query: z.string().trim().min(2).max(500) }).strict(), annotations: read,
   }, ({ query }) => result(() => search(new Request(`http://localhost/api/search?q=${encodeURIComponent(query)}`))));
 
   server.registerTool("add_task", {
-    description: "Append one task to a day or list. Returns the new task with its ID. Do not repeat a successful call.",
-    inputSchema: z.object({ text, destination }).strict(), annotations: { ...write, idempotentHint: false },
-  }, ({ text, destination }) => result(() => tasks(calendarToday(timeZone), destination, text)));
+    description: "Add one task to a day or list with optional priority and focus. Returns the new task with its ID. Do not repeat a successful call.",
+    inputSchema: z.object({ text, destination, ...state }).strict(), annotations: { ...write, idempotentHint: false },
+  }, ({ destination, ...values }) => result(() => tasks(calendarToday(timeZone), destination, values)));
 
   server.registerTool("edit_task", {
-    description: "Change text, mark complete, or reopen one task by ID. Supply only the fields to change.",
+    description: "Edit text, priority, focus or completion by ID. Supply only changed fields. Completing clears focus. Reopen with completed=false.",
     inputSchema: z.object({
       id: z.string().refine(isValidId, "Invalid task ID."),
       text: text.optional(),
       completed: z.boolean().optional(),
+      ...state,
     }).strict(),
     annotations: write,
   }, ({ id, ...changes }) => result(() => PATCH(request("PATCH", changes), { params: Promise.resolve({ id }) })));
