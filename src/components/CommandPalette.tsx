@@ -11,6 +11,7 @@ import {
   Rows3,
   type LucideIcon,
 } from "lucide-react";
+import { searchDate } from "@/lib/search-date";
 import { cn } from "@/lib/utils";
 import type { Tab, Todo } from "@/lib/types";
 import { flashTodo } from "@/lib/flash";
@@ -175,6 +176,19 @@ function PaletteBody({
         `${c.label} ${c.keywords}`.toLowerCase().includes(needle)
       )
     : commands;
+  const day = needle && needle !== "today" ? searchDate(needle) : null;
+  if (day) {
+    matchedCommands.unshift({
+      id: "jump-day",
+      label: day.toLocaleDateString("en-US", {
+        weekday: "short", month: "short", day: "numeric", year: "numeric",
+      }),
+      meta: "Day",
+      icon: CalendarCheck,
+      keywords: "",
+      run: () => onNavigateDay(day),
+    });
+  }
   // During debounce or a refetch, Enter must never open a stale match.
   const results = searching
     ? (data?.results ?? []).filter((result) => result.text.toLowerCase().includes(needle))

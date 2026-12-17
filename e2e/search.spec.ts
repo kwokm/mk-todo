@@ -166,3 +166,13 @@ test.describe("Palette commands", () => {
     await focused.press("Escape");
   });
 });
+
+test("jumps to an unpopulated calendar date with Enter", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const input = page.getByRole("combobox", { name: "Search" });
+  await input.fill("December 16, 2041");
+  await expect(page.getByRole("option", { name: /Dec 16, 2041/ })).toHaveAttribute("aria-selected", "true");
+  await input.press("Enter");
+  await expect(page.locator('[data-container-id="day:2041-12-16"]')).toBeInViewport();
+});

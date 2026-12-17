@@ -86,6 +86,15 @@ describe("CommandPalette", () => {
       { id: "t2", name: "Home" } as Tab,
     ];
 
+    it("jumps to a date before task results load", async () => {
+      controlledFetch();
+      const { input, onNavigateDay } = renderPalette();
+      fireEvent.change(input, { target: { value: "9/16/27" } });
+      expect(screen.getByRole("option", { name: /Sep 16, 2027/ })).toHaveAttribute("aria-selected", "true");
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(onNavigateDay).toHaveBeenCalledWith(new Date(2027, 8, 16));
+    });
+
     it("lists Today, New todo and every tab before anything is typed", () => {
       controlledFetch();
       renderPalette({ tabs });
