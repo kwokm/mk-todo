@@ -152,11 +152,11 @@ export function useUpdateTodo() {
   const queryClient = useQueryClient();
 
   return useMutation<Todo, Error, UpdateTodoArgs, ScopedContext>({
-    mutationFn: async ({ id, source: _source, ...body }) => {
+    mutationFn: async ({ id, text, completed }) => {
       const res = await fetch(`/api/todos/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ text, completed }),
       });
       if (!res.ok) throw new Error("Failed to update todo");
       return res.json();

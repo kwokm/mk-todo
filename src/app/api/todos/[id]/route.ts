@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { redis } from "@/lib/redis";
 import { isValidSourceKey, isValidText } from "@/lib/validation";
-import type { Todo } from "@/lib/types";
 
 export async function PATCH(
   req: Request,

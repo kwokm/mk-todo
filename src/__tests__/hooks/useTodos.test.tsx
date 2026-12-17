@@ -42,6 +42,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("useUpdateTodo sends only the changed fields", async () => {
+  await hook(useUpdateTodo).mutateAsync({ id: "a", source: `day:${TODAY}`, completed: true });
+  expect(fetch).toHaveBeenCalledWith("/api/todos/a", expect.objectContaining({ method: "PATCH" }));
+  const [, init] = vi.mocked(fetch).mock.calls[0];
+  expect(JSON.parse(init!.body as string)).toEqual({ completed: true });
+});
+
 describe("todo mutations refresh the rollover preview", () => {
   it.each([
     ["create", () => hook(useCreateTodo).mutateAsync({ text: "t", source: { type: "day", date: YESTERDAY } })],

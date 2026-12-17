@@ -69,8 +69,8 @@ async function dragRowTo(page: Page, todoId: string, containerId: string) {
 }
 
 test.describe("Todo drag and drop", () => {
-  test.beforeEach(async ({ page: _page }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop", "Mouse-drag flows are desktop-only");
+  test.beforeEach(() => {
+    test.skip(test.info().project.name !== "desktop", "Mouse-drag flows are desktop-only");
   });
 
   test("dragging a todo to another day moves it", async ({ page }) => {
