@@ -67,7 +67,18 @@ interface CalendarViewProps {
 
 export function CalendarView({ startDate }: CalendarViewProps) {
   const viewport = useViewport();
-  const visibleDays = viewport === "mobile" ? 1 : viewport === "tablet" ? 3 : 5;
+  const calendar = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState<number>();
+  useEffect(() => {
+    if (!calendar.current || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.target.clientWidth;
+      setColumns(width >= 1024 ? 5 : width >= 768 ? 3 : width >= 500 ? 2 : 1);
+    });
+    observer.observe(calendar.current);
+    return () => observer.disconnect();
+  }, []);
+  const visibleDays = viewport === "mobile" ? 1 : columns ?? (viewport === "tablet" ? 3 : 5);
   const [renderedDate, setRenderedDate] = useState(startDate);
   const [slidePhase, setSlidePhase] = useState<SlidePhase>("");
   const prevDateRef = useRef(startDate);
@@ -175,6 +186,7 @@ export function CalendarView({ startDate }: CalendarViewProps) {
 
   return (
     <div
+      ref={calendar}
       className="h-full overflow-hidden px-2"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}

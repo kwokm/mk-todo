@@ -9,6 +9,7 @@ import { newTodoToday } from "@/lib/new-todo";
 interface GlobalShortcutsProps {
   onOpenPalette: () => void;
   onToday: () => void;
+  onToggleNotes?: () => void;
 }
 
 function isEditingText(target: EventTarget | null): boolean {
@@ -27,13 +28,18 @@ function isEditingText(target: EventTarget | null): boolean {
  *   ⌘K       — open the search palette
  *   ⌘← / ⌘→  — punt the hovered day todo to the previous / next day
  */
-export function GlobalShortcuts({ onOpenPalette, onToday }: GlobalShortcutsProps) {
+export function GlobalShortcuts({ onOpenPalette, onToday, onToggleNotes }: GlobalShortcutsProps) {
   const moveTodo = useMoveTodo();
 
   useEffect(() => {
     function handleKeyDown(e: globalThis.KeyboardEvent) {
       const meta = e.metaKey || e.ctrlKey;
 
+      if (meta && e.shiftKey && e.key.toLowerCase() === "n" && onToggleNotes) {
+        e.preventDefault();
+        onToggleNotes();
+        return;
+      }
       if (meta && e.key.toLowerCase() === "k") {
         e.preventDefault();
         onOpenPalette();
@@ -81,7 +87,7 @@ export function GlobalShortcuts({ onOpenPalette, onToday }: GlobalShortcutsProps
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onOpenPalette, onToday, moveTodo]);
+  }, [onOpenPalette, onToday, onToggleNotes, moveTodo]);
 
   return null;
 }

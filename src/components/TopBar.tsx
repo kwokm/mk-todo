@@ -13,6 +13,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Search,
+  NotebookPen,
 } from "lucide-react";
 
 const iconButton = "text-white/50 hover:text-white size-11";
@@ -23,6 +24,8 @@ interface TopBarProps {
   onToday: () => void;
   onDateSelect: (date: Date) => void;
   onSearch: () => void;
+  onNotes?: () => void;
+  notesOpen?: boolean;
 }
 
 export function TopBar({
@@ -31,18 +34,20 @@ export function TopBar({
   onToday,
   onDateSelect,
   onSearch,
+  onNotes,
+  notesOpen,
 }: TopBarProps) {
   const [calendarOpen, setCalendarOpen] = useState(false);
   return (
     // 1fr / auto / 1fr keeps the logomark on the true center line however
     // wide the flanking controls are.
-    <header className="grid h-12 shrink-0 grid-cols-[1fr_auto] min-[360px]:grid-cols-[1fr_auto_1fr] items-center border-t border-[#9333ea] bg-[#111] px-1 md:px-4">
+    <header className="grid h-12 shrink-0 grid-cols-[1fr_auto] min-[460px]:grid-cols-[1fr_auto_1fr] items-center border-t border-[#9333ea] bg-[#111] min-[340px]:px-1 md:px-4">
       <div className="flex items-center md:gap-0.5 justify-self-start">
         <Button
           variant="ghost"
           size="sm"
           onClick={onToday}
-          className="text-xs font-semibold tracking-wider text-white/70 hover:text-white h-11 px-1 md:px-3"
+          className="text-xs font-semibold tracking-wider text-white/70 hover:text-white h-11 px-0 min-[340px]:px-1 md:px-3"
         >
           TODAY
         </Button>
@@ -77,7 +82,7 @@ export function TopBar({
         <Cheatsheet />
       </div>
 
-      <span className="hidden whitespace-nowrap text-xs font-bold uppercase tracking-wider min-[360px]:inline min-[390px]:text-sm">
+      <span className="hidden whitespace-nowrap text-sm font-bold uppercase tracking-wider min-[460px]:inline">
         <span className="text-[#9333ea]">MK-</span>
         <span className="text-white">TODO</span>
         <span className="text-red-500">*</span>
@@ -131,6 +136,13 @@ export function TopBar({
         >
           <Search className="size-4" />
         </Button>
+        {onNotes && (
+          <Button id="toggle-notes" variant="ghost" size="icon-xs" onClick={onNotes}
+            aria-label="Notes" title="Notes" aria-pressed={notesOpen}
+            className={cn(iconButton, notesOpen && "bg-purple-400/10 text-purple-300")}>
+            <NotebookPen className="size-4" />
+          </Button>
+        )}
       </div>
     </header>
   );

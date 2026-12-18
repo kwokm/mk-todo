@@ -1,8 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
+import { parseISO } from "date-fns";
+import type { NoteRequest } from "@/components/notes/NotesPanel";
 import { flashList } from "@/lib/flash";
-import { addDays } from "@/lib/utils";
+import { addDays, formatDateKey } from "@/lib/utils";
 import { TopBar } from "@/components/TopBar";
 import { CalendarView } from "@/components/CalendarView";
 import { TabBar } from "@/components/TabBar";
@@ -19,12 +22,37 @@ import {
 } from "@/hooks/useTabs";
 import { useViewport } from "@/hooks/useViewport";
 
+const NotesPanel = dynamic(() => import("@/components/notes/NotesPanel"), { ssr: false });
+
 export default function Home() {
   const viewport = useViewport();
   const [currentStartDate, setCurrentStartDate] = useState(() => new Date());
   const { data: tabs = [] } = useTabs();
   const [activeTabId, setActiveTabId] = useState("");
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [notes, setNotes] = useState<NoteRequest | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [started, setStarted] = useState(false);
+  const restore = useRef<HTMLElement | null>(null);
+  function openNotes(request: NoteRequest) {
+    if (!notes) restore.current = document.activeElement as HTMLElement | null;
+    setStarted(true);
+    setNotes(request);
+  }
+  function toggleNotes() {
+    if (notes) closeNotes();
+    else openNotes({date: formatDateKey(new Date())});
+  }
+  function closeNotes() {
+    setNotes(null);
+    setExpanded(false);
+    requestAnimationFrame(() => {
+      const target = restore.current;
+      const opener = target?.isConnected && target !== document.body
+        ? target : document.getElementById("toggle-notes");
+      opener?.focus({ preventScroll: true });
+    });
+  }
   const createTab = useCreateTab();
   const updateTab = useUpdateTab();
   const deleteTab = useDeleteTab();
@@ -53,11 +81,13 @@ export default function Home() {
   return (
     <div className="flex h-dvh flex-col bg-black text-white">
       <GlobalShortcuts
+        onToggleNotes={toggleNotes}
         onOpenPalette={() => setPaletteOpen(true)}
         onToday={() => setCurrentStartDate(new Date())}
       />
       <CommandPalette
         open={paletteOpen}
+        onNotes={openNotes}
         onClose={() => setPaletteOpen(false)}
         tabs={tabs}
         onToday={() => setCurrentStartDate(new Date())}
@@ -71,11 +101,16 @@ export default function Home() {
         }
         onToday={() => setCurrentStartDate(new Date())}
         onDateSelect={(date) => setCurrentStartDate(date)}
+        notesOpen={!!notes}
+        onNotes={toggleNotes}
         onSearch={() => setPaletteOpen(true)}
       />
 
       {/* One layout tree, one drag context. viewport is null until the
           first client measurement, so nothing renders twice or guesses. */}
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <div className="flex min-w-0 flex-1 flex-col @container"
+          inert={!!notes && (expanded || viewport === "mobile")}>
       <TodoDndProvider>
         {viewport === "mobile" ? (
           <>
@@ -135,6 +170,19 @@ export default function Home() {
           </div>
         ) : null}
       </TodoDndProvider>
+        </div>
+        {started && (
+          <NotesPanel request={notes} tabs={tabs} expanded={expanded}
+            expand={setExpanded} close={closeNotes}
+            show={(source) => {
+              if (viewport === "mobile") closeNotes();
+              setExpanded(false);
+              if (source.type === "day") setCurrentStartDate(parseISO(source.date));
+              else showTab(source.tabId, source.listId);
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

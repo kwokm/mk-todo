@@ -6,6 +6,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
 import {
   CalendarCheck,
+  NotebookPen,
   Check,
   CornerDownLeft,
   List,
@@ -14,8 +15,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { PriorityNumber } from "./TaskOptions";
+import { loadNotes } from "@/hooks/notebook";
+import { matches, type Passage } from "@/lib/notes";
 import { searchDate } from "@/lib/search-date";
-import { cn } from "@/lib/utils";
+import { cn, formatDateKey } from "@/lib/utils";
 import type { Tab, Todo } from "@/lib/types";
 import { flashTodo } from "@/lib/flash";
 import { newTodoToday } from "@/lib/new-todo";
@@ -28,6 +31,7 @@ interface CommandPaletteProps {
   tabs: Tab[];
   onToday: () => void;
   onNavigateDay: (date: Date) => void;
+  onNotes?: (request: {date:string;passage?:Passage}) => void;
   /** Bring a tab's lists into view (switching tab, opening the mobile sheet). */
   onShowTab: (tabId: string, listId?: string) => void;
 }
@@ -101,6 +105,7 @@ function PaletteBody({
   tabs,
   onToday,
   onNavigateDay,
+  onNotes,
   onShowTab,
 }: Omit<CommandPaletteProps, "open" | "onClose"> & {
   close: (opts?: { restoreFocus?: boolean }) => void;
@@ -144,6 +149,12 @@ function PaletteBody({
     },
   });
 
+  const notebook = useQuery({
+    queryKey: ["daily-notes"],
+    queryFn: ({signal}) => loadNotes(signal),
+    enabled: !!onNotes && searching,
+    staleTime: 0,
+  });
   const commands: Command[] = [
     {
       id: "today",
@@ -173,6 +184,10 @@ function PaletteBody({
     })),
   ];
 
+  if (onNotes) commands.push({
+    id: "notes", label: "Notes", meta: "Notebook", icon: NotebookPen, keywords: "daily notes",
+    takesFocus: true, run: () => onNotes({date: formatDateKey(new Date())}),
+  });
   const needle = query.trim().toLowerCase();
   const matchedCommands = needle
     ? commands.filter((c) =>
@@ -218,6 +233,16 @@ function PaletteBody({
     ? (data?.results ?? []).filter((result) => result.text.toLowerCase().includes(needle))
     : [];
 
+  if (onNotes && searching && !typing) {
+    for (const hit of matches(notebook.data ?? [], term, 8)) {
+      matchedCommands.push({
+        id: "note-" + hit.date + "-" + hit.from,
+        label: hit.excerpt, meta: "Notes · " + shortDate(parseDaySource("day:" + hit.date)),
+        icon: NotebookPen, keywords: "", takesFocus: true,
+        run: () => onNotes({date: hit.date, passage: hit}),
+      });
+    }
+  }
   const items: Item[] = [
     ...matchedCommands.map((command) => ({
       kind: "command" as const,
@@ -276,6 +301,8 @@ function PaletteBody({
     else if (isError) status = "Search failed";
     else if (lists.some((list) => list.isPending)) status = "Searching…";
     else if (lists.some((list) => list.isError)) status = "Couldn’t load all lists";
+    else if (onNotes && notebook.isPending) status = "Searching…";
+    else if (onNotes && notebook.isError) status = "Couldn’t load notes";
     else if (!matchedCommands.length) status = "No matches";
   }
 

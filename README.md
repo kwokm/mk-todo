@@ -15,6 +15,16 @@ A personally optimized todo list and productivity engine — built around a note
 - Create, rename (double-click), and delete tabs with a confirmation dialog
 - Lists within a tab are displayed as side-by-side notebook columns on desktop and stacked vertically on mobile
 
+### Daily notes
+
+Open **Notes** in the top bar for today’s writing space. Scroll up for earlier days, or use the calendar to jump to any date. Dots mark days with notes. A date heading brings its tasks into view. Drag the panel edge or focus it and press an arrow key to resize.
+
+Markdown renders as you type. The active line reveals its markup. Use the eye for a read-only preview. Select a passage to format, bookmark or create a task in a day or list. The note stays intact. Checkboxes in notes are local to the document.
+
+- Cmd/Ctrl+F searches the open notebook. Enter and Shift+Enter cycle through matches.
+- Cmd/Ctrl+K searches notes alongside tasks and lists.
+- Changes autosave. Unsaved drafts survive reloads in the same tab. If another writer changes the same day, append your draft or discard it to load the saved version. When both writers only append, the shared prefix appears once.
+
 ### Todo Items
 - Click any empty notebook line to create a new todo
 - Open the **Cheatsheet** from the top bar or press `?` outside a text field for shortcuts and examples.

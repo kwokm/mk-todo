@@ -263,7 +263,7 @@ export function ListView({ activeTabId, variant, scrollRef }: ListViewProps) {
         {lists.map((list, index) => (
           <div
             key={list.id}
-            className="flex h-full w-[calc((100%-2rem)/3)] shrink-0 flex-col lg:w-[calc((100%-4rem)/5)]"
+            className="flex h-full w-full shrink-0 flex-col @min-[500px]:w-[calc((100%-1rem)/2)] @min-[768px]:w-[calc((100%-2rem)/3)] @min-[1024px]:w-[calc((100%-4rem)/5)]"
           >
             <ListColumnContainer
               list={list}
