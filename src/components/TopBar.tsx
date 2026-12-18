@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Cheatsheet } from "./Cheatsheet";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -35,13 +36,13 @@ export function TopBar({
   return (
     // 1fr / auto / 1fr keeps the logomark on the true center line however
     // wide the flanking controls are.
-    <header className="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-t border-[#9333ea] bg-[#111] px-4">
-      <div className="flex items-center gap-0.5 justify-self-start">
+    <header className="grid h-12 shrink-0 grid-cols-[1fr_auto] min-[360px]:grid-cols-[1fr_auto_1fr] items-center border-t border-[#9333ea] bg-[#111] px-1 md:px-4">
+      <div className="flex items-center md:gap-0.5 justify-self-start">
         <Button
           variant="ghost"
           size="sm"
           onClick={onToday}
-          className="text-xs font-semibold tracking-wider text-white/70 hover:text-white h-11"
+          className="text-xs font-semibold tracking-wider text-white/70 hover:text-white h-11 px-1 md:px-3"
         >
           TODAY
         </Button>
@@ -73,17 +74,16 @@ export function TopBar({
             />
           </PopoverContent>
         </Popover>
+        <Cheatsheet />
       </div>
 
-      <span className="text-sm font-bold uppercase tracking-wider">
+      <span className="hidden whitespace-nowrap text-xs font-bold uppercase tracking-wider min-[360px]:inline min-[390px]:text-sm">
         <span className="text-[#9333ea]">MK-</span>
         <span className="text-white">TODO</span>
         <span className="text-red-500">*</span>
       </span>
 
-      {/* Touch targets bleed into the header padding so the glyphs keep
-          their edge and the cluster still fits its column at 360px. */}
-      <div className="flex items-center gap-0.5 justify-self-end max-lg:-mr-2.5 max-lg:gap-0">
+      <div className="flex items-center gap-0.5 justify-self-end md:max-lg:-mr-2.5 max-lg:gap-0">
         <Button
           variant="ghost"
           size="icon-xs"

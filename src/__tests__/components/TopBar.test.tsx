@@ -63,4 +63,30 @@ describe("TopBar", () => {
     render(<TopBar {...defaultProps} />);
     expect(screen.getByRole("button", { name: "Pick a date" })).toBeInTheDocument();
   });
+
+  it("opens the cheatsheet and restores focus on Escape", async () => {
+    const user = userEvent.setup();
+    render(<TopBar {...defaultProps} />);
+    const help = screen.getByRole("button", { name: "Cheatsheet" });
+    await user.click(help);
+    const sheet = screen.getByRole("dialog", { name: "Cheatsheet" });
+    for (const entry of ["!1", "!5", "!now", "Tab", "Dec 16", "Shift", "# Heading"]) {
+      expect(sheet).toHaveTextContent(entry);
+    }
+    await user.keyboard("{Escape}");
+    expect(sheet).not.toBeInTheDocument();
+    expect(help).toHaveFocus();
+  });
+
+  it("reserves ? for help only outside text editing", async () => {
+    const user = userEvent.setup();
+    render(<><TopBar {...defaultProps} /><textarea aria-label="Task" /></>);
+    const field = screen.getByLabelText("Task");
+    await user.type(field, "Ready?");
+    expect(field).toHaveValue("Ready?");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByText("TODAY"));
+    await user.keyboard("?");
+    expect(screen.getByRole("dialog", { name: "Cheatsheet" })).toBeVisible();
+  });
 });

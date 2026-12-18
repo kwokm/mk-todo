@@ -17,6 +17,7 @@ A personally optimized todo list and productivity engine — built around a note
 
 ### Todo Items
 - Click any empty notebook line to create a new todo
+- Open the **Cheatsheet** from the top bar or press `?` outside a text field for shortcuts and examples.
 - Inline editing on click, with keyboard shortcuts (Enter to save, Escape to cancel)
 - Mark complete with an animated check, drag-and-drop to reorder
 - Inline markdown rendering: **bold**, *italic*, ~~strikethrough~~, `code`, [links](url), and auto-linked URLs

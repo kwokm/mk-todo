@@ -7,7 +7,7 @@ import { priorities } from "@/lib/task-state";
 import type { Priority, TaskChanges, Todo } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const colors: Record<Priority, string> = {
+export const priorityColors: Record<Priority, string> = {
   1: "text-[#00fff0]",
   2: "text-[#56fa70]",
   3: "text-[#24acff]",
@@ -18,7 +18,7 @@ const colors: Record<Priority, string> = {
 export function PriorityNumber({ priority }: { priority?: Priority | null }) {
   if (!priority) return null;
   return (
-    <span className={cn("text-xs font-semibold tabular-nums", colors[priority])}>
+    <span className={cn("text-xs font-semibold tabular-nums", priorityColors[priority])}>
       <span className="sr-only">Priority </span>{priority}
     </span>
   );
@@ -33,7 +33,7 @@ function Choice({ label, shortcut, level }: typeof choices[number]) {
   return (
     <>
       <span className="flex-1 text-left">{label}</span>
-      <span className={cn("text-xs", level ? colors[level] : "text-purple-300")}>{shortcut}</span>
+      <span className={cn("text-xs", level ? priorityColors[level] : "text-purple-300")}>{shortcut}</span>
     </>
   );
 }
