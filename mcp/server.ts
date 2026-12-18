@@ -126,7 +126,7 @@ export function createServer(timeZone?: string) {
   }));
 
   server.registerTool("list_tasks", {
-    description: "Read a day or list in display order with IDs, completion, priority, focus, notes and subtasks. Focus first, then priorities within each heading.",
+    description: "Read a day or list in display order with IDs, completion, priority, focus, notes and subtasks. Focus first, then priorities within each heading. Each day section ends with completed tasks, most recently checked first.",
     inputSchema: z.object({ destination }).strict(), annotations: read,
   }, ({ destination }) => result(() => tasks(calendarToday(timeZone), destination)));
 
@@ -141,7 +141,7 @@ export function createServer(timeZone?: string) {
   }, ({ destination, ...values }) => result(() => tasks(calendarToday(timeZone), destination, taskFields(values))));
 
   server.registerTool("edit_task", {
-    description: "Edit text, priority, focus, completion, notes or the full checklist by ID. Supply only changed fields. Completing clears focus. Reopen with completed=false.",
+    description: "Edit text, priority, focus, completion, notes or the full checklist by ID. Supply only changed fields. Completing clears focus and keeps priority. Reopen with completed=false.",
     inputSchema: z.object({
       id: z.string().refine(isValidId, "Invalid task ID."),
       text: text.optional(),

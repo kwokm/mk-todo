@@ -334,7 +334,7 @@ function PaletteBody({
                 : "text-white/15"
           )}
         />
-        {item.kind === "todo" && <PriorityNumber priority={item.result.priority} />}
+        {item.kind === "todo" && !(done && item.result.source.startsWith("day:")) && <PriorityNumber priority={item.result.priority} />}
         <span
           className={cn(
             "min-w-0 flex-1 truncate text-sm text-white/90",

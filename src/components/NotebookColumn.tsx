@@ -4,6 +4,7 @@ import {
   useState,
   useRef,
   useEffect,
+  useLayoutEffect,
   type ReactNode,
   type KeyboardEvent,
   type MouseEvent,
@@ -52,7 +53,35 @@ export function NotebookColumn({
   // the optimistic task. A second keystroke can arrive in that interval.
   const [opening, setOpening] = useState<Todo | null>(null);
   const todos = displayTodos(opening && !manualTodos.some(t => t.id === opening.id)
-    ? [...manualTodos, opening] : manualTodos);
+    ? [...manualTodos, opening] : manualTodos, containerId);
+  // Persist immediately, but let the checkmark finish before the rows slide.
+  const column = useRef<HTMLDivElement>(null);
+  const move = useRef<{ positions: Map<HTMLElement, number>; delay: number } | null>(null);
+  function updateTask(id: string, changes: TaskChanges) {
+    if (changes.completed !== undefined && containerId.startsWith("day:") &&
+        column.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const positions = new Map<HTMLElement, number>();
+      column.current.querySelectorAll<HTMLElement>("[data-todo-id]").forEach(row => {
+        positions.set(row, row.getBoundingClientRect().top);
+      });
+      move.current = { positions, delay: changes.completed ? 300 : 0 };
+    }
+    onUpdateTodo(id, changes);
+  }
+
+  useLayoutEffect(() => {
+    if (!move.current) return;
+    const { positions, delay } = move.current;
+    move.current = null;
+    for (const [row, top] of positions) {
+      const offset = top - row.getBoundingClientRect().top;
+      if (!offset || !row.isConnected) continue;
+      row.animate([{ translate: `0 ${offset}px` }, { translate: "0 0" }], {
+        delay, duration: 200, easing: "ease-out", fill: "backwards",
+      });
+    }
+  }, [manualTodos]);
+
   const minLines = viewport === "mobile" ? 20 : 13;
   // Always leave two blank lines under the last todo, even on long days.
   const emptyLines = emptyLinesProp ?? Math.max(minLines - todos.length, 2);
@@ -217,7 +246,7 @@ export function NotebookColumn({
   const todoIds = todos.map((t) => t.id);
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div ref={column} className="flex min-h-0 min-w-0 flex-1 flex-col">
       {header}
 
       <div
@@ -236,7 +265,7 @@ export function NotebookColumn({
                 key={outline.keys.get(todo.id) ?? todo.id}
                 todo={todo}
                 source={containerId}
-                onUpdate={onUpdateTodo}
+                onUpdate={updateTask}
                 onDelete={onDeleteTodo}
               />
             ))}

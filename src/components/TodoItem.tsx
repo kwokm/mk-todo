@@ -231,7 +231,8 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     </button>
   );
   const showOptions = !editing && !isHeader;
-  const priorityInRule = showOptions && !!todo.priority;
+  const hidePriority = todo.completed && !!source?.startsWith("day:");
+  const priorityInRule = showOptions && !!todo.priority && !hidePriority;
   const addActions = (
     <>
       {!filled && canExpand && (!isHeader || detailsOpen) && (
@@ -272,7 +273,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           </div>
         )}
         {!priorityInRule && addActions}
-        {showOptions && <TaskOptions todo={todo} change={changes => onUpdate(todo.id, changes)} />}
+        {showOptions && <TaskOptions todo={todo} hidePriority={hidePriority} change={changes => onUpdate(todo.id, changes)} />}
       </div>
       {priorityInRule && addActions}
       {source && <MoveToMenu todoId={todo.id} source={source} />}
@@ -320,7 +321,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       data-todo-id={todo.id}
       data-todo-source={source}
       data-focused={todo.focused || undefined}
-      data-priority={todo.priority ?? undefined}
+      data-priority={hidePriority ? undefined : todo.priority ?? undefined}
       className={cn("@container min-w-0", flashing && "animate-flash")}
     >
       {/* One line is 32px (4px + 24px leading + 4px). Long text wraps and the

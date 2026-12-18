@@ -44,7 +44,7 @@ export async function readTasks(source: string, req: Request) {
   for (const id of ids) pipe.hgetall(`todo:${id}`);
   const [rows, focus] = await Promise.all([pipe.exec(), redis.get<string>(FOCUS_KEY)]);
   const tasks = (rows as unknown as (Todo | null)[]).flatMap(t => t ? [withState(t, focus)] : []);
-  return new URL(req.url).searchParams.get("order") === "manual" ? tasks : displayTodos(tasks);
+  return new URL(req.url).searchParams.get("order") === "manual" ? tasks : displayTodos(tasks, source);
 }
 
 export async function createTask(source: string, req: Request) {
@@ -97,8 +97,9 @@ export async function updateTask(id: string, changes: TaskChanges, fromSource?: 
     local patch = cjson.decode(ARGV[2])
     local text = patch.text or old
     local heading = string.sub(text, 1, 2) == "# "
+    local wasDone = redis.call("HGET", key, "completed") == "true"
     local done = patch.completed
-    if done == nil then done = redis.call("HGET", key, "completed") == "true" end
+    if done == nil then done = wasDone end
     if (patch.focused and done) or (heading and (patch.focused or (patch.priority and patch.priority ~= 0))) then
       return -2
     end
@@ -109,6 +110,11 @@ export async function updateTask(id: string, changes: TaskChanges, fromSource?: 
     elseif patch.focused then
       redis.call("SET", focus, ARGV[1])
       active = true
+    end
+    if done and not wasDone then
+      redis.call("HSET", key, "completedAt", ARGV[3])
+    elseif wasDone and not done then
+      redis.call("HDEL", key, "completedAt")
     end
     if heading or patch.priority == 0 then
       redis.call("HDEL", key, "priority")
@@ -122,6 +128,7 @@ export async function updateTask(id: string, changes: TaskChanges, fromSource?: 
     redis.call("HSET", key, "text", text, "completed", tostring(done), "updatedAt", ARGV[3])
     local priority = redis.call("HGET", key, "priority")
     return cjson.encode({id = ARGV[1], text = text, completed = done, focused = active,
+      completedAt = redis.call("HGET", key, "completedAt") or nil,
       notes = redis.call("HGET", key, "notes") or nil,
       checklist = redis.call("HGET", key, "checklist") or nil,
       priority = priority and tonumber(priority) or nil,

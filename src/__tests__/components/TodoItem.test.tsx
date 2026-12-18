@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TodoItem } from "@/components/TodoItem";
@@ -215,4 +216,16 @@ it("lets keyboard users confirm or escape deletion without starting a drag", asy
   await userEvent.keyboard("{Escape}");
   expect(remove()).toHaveFocus();
   expect(drag).not.toHaveBeenCalled();
+});
+
+it("hides the completed day's priority rule but retains the shortcut in editing", async () => {
+  const user = userEvent.setup();
+  const { container } = render(<QueryClientProvider client={new QueryClient()}>
+    <TodoItem source="day:2026-12-17"
+    todo={{ ...baseTodo, completed: true, priority: 2 }} onUpdate={vi.fn()} onDelete={vi.fn()} />
+  </QueryClientProvider>);
+  expect(container.querySelector("[data-priority]")).toBeNull();
+  expect(container.querySelector(".rule-priority")).toBeNull();
+  await user.click(screen.getByText(baseTodo.text));
+  expect(screen.getByLabelText("Edit task")).toHaveValue("!2 Buy groceries");
 });

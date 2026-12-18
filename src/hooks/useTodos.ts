@@ -174,6 +174,17 @@ export function invalidateTodos(
   return refreshed;
 }
 
+function optimisticUpdate(todo: Todo, changes: TaskChanges): Todo {
+  const next = { ...todo, ...changes };
+  if (changes.completed) {
+    next.focused = false;
+    if (!todo.completed) next.completedAt = new Date().toISOString();
+  } else if (changes.completed === false) {
+    delete next.completedAt;
+  }
+  return next;
+}
+
 export function useUpdateTodo() {
   const queryClient = useQueryClient();
 
@@ -196,10 +207,9 @@ export function useUpdateTodo() {
       >(queryKey);
 
       const released = updates.focused ? releaseFocus(queryClient, id) : [];
-      if (updates.completed) updates.focused = false;
       queryClient.setQueryData<TodosCache>(queryKey, old => old && ({
         ...old,
-        todos: old.todos.map(t => t.id === id ? { ...t, ...updates } : t),
+        todos: old.todos.map(t => t.id === id ? optimisticUpdate(t, updates) : t),
       }));
       return { queryKey, snapshot, released };
     },
@@ -458,7 +468,7 @@ function restoreToRollover(
     if (!old || old.todos.some((t) => t.id === todo.id)) return old;
     const todos = [...old.todos];
     const at = todos.findIndex((t) => t.fromSource > todo.fromSource);
-    todos.splice(at === -1 ? todos.length : at, 0, { ...todo, completed: false });
+    todos.splice(at === -1 ? todos.length : at, 0, { ...todo, completed: false, focused: false });
     return { todos };
   });
 }
@@ -594,7 +604,7 @@ export function useCompleteRolloverTodo() {
         old
           ? {
               ...old,
-              todos: old.todos.map((t) => (t.id === todo.id ? { ...t, completed } : t)),
+              todos: old.todos.map((t) => (t.id === todo.id ? optimisticUpdate(t, { completed }) : t)),
             }
           : old
       );

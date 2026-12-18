@@ -1,3 +1,4 @@
+import type { Todo } from "@/lib/types";
 import type { ReactNode } from "react";
 import { renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -114,4 +115,20 @@ it("restores only the failed deletion alongside newer edits", async () => {
   expect(queryClient.getQueryData(key)).toEqual({
     todos: [{id:"a"}, {id:"b", completed:true}, {id:"c"}],
   });
+});
+
+it("records a check once, clears focus and restores only priority when reopened", async () => {
+  const key = ["dayTodos", TODAY];
+  const args = { id: "a", source: `day:${TODAY}` };
+  queryClient.setQueryData(key, {todos: [{id:"a", text:"Pack", completed:false, focused:true, priority:2}]});
+  const update = hook(useUpdateTodo);
+  const row = () => queryClient.getQueryData<{todos: Todo[]}>(key)!.todos[0];
+  await update.mutateAsync({...args, completed:true});
+  expect(row()).toMatchObject({completed:true, focused:false, priority:2, completedAt:expect.any(String)});
+  const checked = row().completedAt;
+  await update.mutateAsync({...args, text:"Pack bags"});
+  expect(row().completedAt).toBe(checked);
+  await update.mutateAsync({...args, completed:false});
+  expect(row()).toMatchObject({completed:false, focused:false, priority:2});
+  expect(row().completedAt).toBeUndefined();
 });

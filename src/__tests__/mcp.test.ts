@@ -12,6 +12,7 @@ let client: Client;
 const call = (name: string, args: Record<string, unknown> = {}) =>
   client.callTool({ name, arguments: args });
 const pipe = {
+  hgetall: vi.fn().mockReturnThis(),
   hset: vi.fn().mockReturnThis(), zadd: vi.fn().mockReturnThis(), exec: vi.fn().mockResolvedValue([]),
 };
 
@@ -151,4 +152,14 @@ it("can bookmark a day using the version without replacing the Markdown",async()
  expect(result.isError).toBeFalsy();
  expect(JSON.parse((result.content as {text:string}[])[0].text)).toMatchObject({markdown:"Keep this",bookmarked:true});
  expect((await call("edit_daily_notes",{date,version:"v"})).isError).toBe(true);
+});
+
+it("lists completed day tasks last, retaining priority without focus", async () => {
+  const done = {id:"a", text:"Done", priority:1, completed:true};
+  vi.mocked(redis.zrange).mockResolvedValueOnce(["a","b"]);
+  vi.mocked(redis.get).mockResolvedValueOnce("a");
+  pipe.exec.mockResolvedValueOnce([done, {id:"b", text:"Open", completed:false}]);
+  const result = await call("list_tasks", {destination:"2026-12-17"});
+  const {todos} = JSON.parse((result.content as {text:string}[])[0].text);
+  expect(todos).toMatchObject([{id:"b"}, {...done, focused:false}]);
 });

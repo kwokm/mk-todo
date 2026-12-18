@@ -44,11 +44,19 @@ export function titleChanges(todo: Todo, value: string): TaskChanges {
 }
 
 /** Project the saved manual order without moving any section boundaries. */
-export function displayTodos<T extends Todo>(todos: T[]): T[] {
+export function displayTodos<T extends Todo>(todos: T[], source?: string): T[] {
+  const day = source?.startsWith("day:");
   const result: T[] = [];
   const section: T[] = [];
   function flush() {
-    section.sort((a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity));
+    section.sort((a, b) => {
+      if (day && (a.completed || b.completed)) {
+        if (a.completed !== b.completed) return a.completed ? 1 : -1;
+        // Older checks have no timestamp. Keep their relative manual order.
+        return (b.completedAt ?? "").localeCompare(a.completedAt ?? "");
+      }
+      return (a.priority ?? 6) - (b.priority ?? 6);
+    });
     result.push(...section);
     section.length = 0;
   }
