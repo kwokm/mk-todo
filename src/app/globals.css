@@ -173,6 +173,15 @@
     background: rgba(255, 255, 255, 0.06);
     pointer-events: none;
   }
+  .focused-task {
+    background-image: linear-gradient(
+      270deg,
+      rgb(172 75 255 / 34%),
+      rgb(172 75 255 / 16.32%) 49%,
+      rgb(172 75 255 / 1.53%)
+    );
+    box-shadow: inset 3px 0 0 #c084fc;
+  }
   /* Keep the left edge neutral and tint the rule toward the priority number. */
   .notebook-lines > .priority-rule::after {
     background-image: linear-gradient(

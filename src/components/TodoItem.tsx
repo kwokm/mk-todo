@@ -311,7 +311,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       <div className={cn(
         "group flex min-h-8 items-start gap-x-1 overflow-hidden px-1 transition-colors duration-150 @max-[350px]:pointer-coarse:flex-wrap",
         editing ? "bg-white/[0.02]" :
-          todo.focused ? "bg-purple-500/15 shadow-[inset_3px_0_0_#c084fc]" : "hover:bg-[#111]"
+          todo.focused ? "focused-task" : "hover:bg-[#111]"
       )}>
         <button
           type="button"

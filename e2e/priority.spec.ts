@@ -69,6 +69,29 @@ test("inline shortcuts, priority choices, canonical editing and clearing", async
   }
 });
 
+test("focus fades from the right without covering the priority rule or the editor", async ({ page }) => {
+  // Exercise both treatments without changing the user's global focus.
+  const date = "2094-08-15";
+  await page.clock.setFixedTime(new Date(`${date}T12:00:00`));
+  await page.route(`**/api/todos/day/${date}*`, route => route.fulfill({
+    json: { date, todos: [
+      { id: "focus-preview", text: "Book train tickets", completed: false, focused: true, priority: 1 },
+      { id: "plain-preview", text: "Pack a bag", completed: false, priority: 2 },
+    ] },
+  }));
+  await page.goto("/");
+  const task = page.locator('[data-todo-id="focus-preview"]');
+  const line = task.locator(":scope > .group");
+  const fade = /^linear-gradient\(270deg,/;
+  await expect(line).toHaveCSS("background-image", fade);
+  expect(await task.evaluate(el => getComputedStyle(el.parentElement!, "::after").backgroundImage)).toContain("linear-gradient");
+  await expect(page.locator('[data-todo-id="plain-preview"] > .group')).toHaveCSS("background-image", "none");
+  await task.getByText("Book train tickets").click();
+  await expect(line).toHaveCSS("background-image", "none");
+  await task.getByLabel("Edit task").press("Escape");
+  await expect(line).toHaveCSS("background-image", fade);
+});
+
 // Run serially against a local build with a throwaway MCP token. Never
 // displace an existing focus, including when using the main database.
 test("MCP and browser share the same global focus and priority", async ({ page }, info) => {
