@@ -78,11 +78,11 @@ Use the production origin followed by `/api/mcp` with a Streamable HTTP client. 
 
 For your own deployment, generate 32 random bytes as a hex token. Store the token in a password manager and set the lowercase SHA-256 hex digest of the token string (no newline) as the sensitive production variable `MK_TODO_MCP_TOKEN_SHA256`. Deploy after setting or rotating it. A missing digest disables the endpoint. Retire older deployments with the old credential when rotating it.
 
-The bearer grants all five tools. Its protection applies only to the MCP endpoint. Secure the regular web app and its API separately.
+The bearer grants all enabled tools. Its protection applies only to the MCP endpoint. Secure the regular web app and its API separately.
 
 ### Local stdio
 
-The local `mk-todo` server uses the app's database directly. It runs over stdio without a web server or an open port. Enable it only for agents you trust to read and edit all tasks in that database.
+The local `mk-todo` server uses the app's database directly. It runs over stdio without a web server or an open port. Enable it only for agents you trust to read and edit all tasks and enabled daily notes in that database.
 
 Install the app's development dependencies with `bun install --frozen-lockfile --ignore-scripts`. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in the app's ignored `.env.local`. Keep credentials out of MCP settings. Run `bun run mcp` from this directory, or configure a client with absolute paths as shown below.
 
@@ -127,3 +127,16 @@ Click the chevron beside a task to show its notes and subtasks. The note icon on
 Both MCP write tools accept `notes` (up to 5,000 characters) and `checklist` (up to 50 items, 200 characters each). For example, `add_task` accepts `{"text":"Pack","notes":"Gate **4**","checklist":[{"text":"Passport"}]}`. New items receive IDs and default to unfinished.
 
 A supplied checklist replaces the full list. Read the latest task before editing and send all items in order, preserving their `id`, `text` and `done` fields. Omitted fields on the parent stay unchanged. To clear notes send `""`. To clear subtasks send `[]`.
+
+### Daily notes via MCP
+
+Hosted and stdio clients can use the following tools. Set `MK_TODO_NOTES_MCP=off` on the server to hide all four. The browser API uses the same access model as the rest of the web app. Protect the app and its API before storing private notes. The MCP bearer alone does not protect browser routes.
+
+| Tool | Example | Behavior |
+| --- | --- | --- |
+| `get_daily_notes` | `{"date":"2026-12-17"}` | Read one day, defaulting to today. Alternatively pass `from` and/or `to` for an inclusive range. |
+| `search_notes` | `{"query":"research"}` | Find literal, case-insensitive passages with dates and offsets. Optionally limit the date range. |
+| `append_note` | `{"markdown":"Test on Friday","heading":"Review"}` | Append to today or a supplied date. An optional heading names an existing section or creates one. |
+| `edit_daily_notes` | `{"date":"2026-12-17","version":"VERSION_FROM_READ","markdown":"Revised text"}` | Replace the document if the version still matches. Use null only for a blank date. |
+
+Use YYYY-MM-DD dates and LF line endings. Each day holds up to 50,000 UTF-16 units and 500 bookmarked passages. Edits preserve unique passages automatically. When changing one, supply all `bookmarks` as `{from,to}` ranges in the revised text, zero-based with an exclusive end. Clearing Markdown and bookmarks removes that day's entry. Ranges and search scan 20 written days per page from newest to oldest. Pass back `before` until absent, including on empty search pages. For truncated matches, read those days directly.

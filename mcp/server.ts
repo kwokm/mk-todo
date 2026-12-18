@@ -1,3 +1,4 @@
+import { registerNotes } from "./notes";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import * as day from "@/app/api/todos/day/[date]/route";
@@ -150,5 +151,8 @@ export function createServer(timeZone?: string) {
     annotations: write,
   }, ({ id, ...changes }) => result(() => PATCH(request("PATCH", taskFields(changes)), { params: Promise.resolve({ id }) })));
 
+  if (process.env.MK_TODO_NOTES_MCP !== "off") {
+    registerNotes(server, () => formatDateKey(calendarToday(timeZone)));
+  }
   return server;
 }

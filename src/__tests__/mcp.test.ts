@@ -5,7 +5,7 @@ import { createServer } from "../../mcp/server";
 import { redis } from "@/lib/redis";
 
 vi.mock("@/lib/redis", () => ({
-  redis: { eval: vi.fn(), get: vi.fn(), pipeline: vi.fn(), zrange: vi.fn(), hgetall: vi.fn(), hset: vi.fn(), keys: vi.fn() },
+  redis: { hget: vi.fn(), hkeys: vi.fn(), hmget: vi.fn(), eval: vi.fn(), get: vi.fn(), pipeline: vi.fn(), zrange: vi.fn(), hgetall: vi.fn(), hset: vi.fn(), keys: vi.fn() },
 }));
 
 let client: Client;
@@ -25,9 +25,9 @@ beforeEach(async () => {
 });
 afterEach(async () => { await client.close(); });
 
-it("exposes only task and destination tools", async () => {
+it("exposes daily notes alongside task and destination tools", async () => {
   expect((await client.listTools()).tools.map(t => t.name).sort()).toEqual([
-    "add_task", "edit_task", "list_destinations", "list_tasks", "search_tasks",
+    "add_task", "append_note", "edit_daily_notes", "edit_task", "get_daily_notes", "list_destinations", "list_tasks", "search_notes", "search_tasks",
   ]);
 });
 
@@ -119,4 +119,26 @@ it("rejects malformed details before writing, even alongside a valid title", asy
     expect((await call("add_task", {text:"Pack", ...bad})).isError).toBe(true);
   }
   expect(pipe.hset).not.toHaveBeenCalled();
+});
+
+it("reads and appends one day without touching tasks",async()=>{
+ vi.mocked(redis.hget).mockResolvedValue(null);
+ vi.mocked(redis.eval).mockResolvedValue(1);
+ const date="2028-02-29";
+ expect(JSON.stringify(await call("get_daily_notes",{date}))).toContain(date);
+ const result=await call("append_note",{date,markdown:"A thought",heading:"Design"});
+ expect(result.isError).toBeFalsy();
+ expect(JSON.stringify(result)).toContain("## Design");
+ expect(redis.hset).not.toHaveBeenCalled();
+ expect((await call("edit_daily_notes",{date,markdown:"overwrite"})).isError).toBe(true);
+ expect((await call("edit_daily_notes",{date,markdown:"overwrite",version:"stale"})).isError).toBe(true);
+ expect((await call("append_note",{date,markdown:"  "})).isError).toBe(true);
+});
+it("searches only matching passages, with dates",async()=>{
+ const date="2028-02-29";
+ vi.mocked(redis.hkeys).mockResolvedValue([date]);
+ vi.mocked(redis.hmget).mockResolvedValue({[date]:{date,markdown:"One thought",bookmarks:[],version:"v"}});
+ const result=await call("search_notes",{query:"THOUGHT"});
+ expect(JSON.stringify(result)).toContain("One thought");
+ expect(JSON.stringify(result)).toContain(date);
 });
