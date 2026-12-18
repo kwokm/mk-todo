@@ -5,7 +5,7 @@ test("first click puts the caret after get, including with hidden markers", asyn
   await page.clock.setFixedTime(new Date(`${day}T12:00:00`));
   const ids: string[] = [];
   try {
-    for (const [text, offset] of [["get 5k out of block stock", 3], ["!5 **get** the tickets", 8], ["# get supplies", 5]] as const) {
+    for (const [text, offset] of [["get 5k out of block stock", 3], ["!5 **get** the tickets", 5], ["# get supplies", 5]] as const) {
       const res = await page.request.post(`/api/todos/day/${day}`, { data: { text } });
       expect(res.ok()).toBe(true);
       const { id } = await res.json();
@@ -37,7 +37,7 @@ test("first click puts the caret after get, including with hidden markers", asyn
       await expect(input).toHaveCSS("box-shadow", "none");
       expect(await input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([offset, offset]);
       await page.keyboard.insertText(" more");
-      await expect(input).toHaveValue(text.replace("get", "get more"));
+      await expect(input).toHaveValue(text.replace("!5 ", "").replace("get", "get more"));
       await page.keyboard.press("Escape");
     }
   } finally {

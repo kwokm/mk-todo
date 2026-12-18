@@ -49,7 +49,7 @@ function Guide() {
       </Section>
 
       <Section title="Priority & focus">
-        <p className="mb-2">Type <span className="text-white">!</span> for options, as in <span className="text-white">Book flights <span style={{ color: priorityColors[2] }}>!2</span></span>. Select the checked priority again to clear it.</p>
+        <p className="mb-2">Type <span className="text-white">!</span> for options, as in <span className="text-white">Book flights <span style={{ color: priorityColors[2] }}>!2</span></span>. Shortcuts disappear on save. Type !0 or select the checked priority again to clear it.</p>
         <div className="flex min-h-8 items-center justify-between">
           Pin one task to the top of its column
           <span className="text-purple-300">!now</span>
@@ -69,6 +69,14 @@ function Guide() {
         <Row keys={[mod, "← / →"]}>Move a hovered task by a day</Row>
         <Row keys={["?"]}>Open this cheatsheet</Row>
         <p className="mt-2">Search for <span className="text-white">Dec 16</span> or <span className="text-white">12/16</span> to jump to a day, even when it’s empty.</p>
+      </Section>
+
+      <Section title="Scheduling">
+        <Row keys={["@fri", "@dec16", "@+3"]}>Move to a day</Row>
+        <Row keys={["@7pm", "@16:00"]}>Time without an alert</Row>
+        <Row keys={["@16", "@1630"]}>4 PM or 4:30 PM</Row>
+        <Row keys={["@off"]}>Remove time</Row>
+        <Row keys={["@"]}>Choose a list or day</Row>
       </Section>
 
       <Section title="Formatting">

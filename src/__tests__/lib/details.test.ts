@@ -371,6 +371,11 @@ describe("readTodo", () => {
     expect(parsed).toEqual(raw);
   });
 
+  it("keeps the time but omits obsolete fields on older records", () => {
+    const task = { ...base, time: "19:00" };
+    expect(readTodo({ ...task, repeat: "daily", nextTaskId: "t2", repeatAnchor: 5 })).toEqual(task);
+  });
+
   it("leaves details off when there are none worth showing", () => {
     expect(readTodo(base)).toEqual(base);
     expect(readTodo({ ...base, notes: { v: " " }, checklist: [] })).toEqual(base);

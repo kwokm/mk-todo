@@ -7,11 +7,14 @@ import { DetailsGlyph, DetailsIndicator, DetailsPanel } from "./TodoDetails";
 import { hasDetails } from "@/lib/details";
 import { contain } from "./MenuScrim";
 import { priorityColors, TaskInput, TaskOptions } from "./TaskOptions";
-import { editTitle, titleChanges } from "@/lib/task-state";
+import { titleChanges } from "@/lib/task-state";
 import { cn } from "@/lib/utils";
 import { renderMarkdown } from "@/lib/markdown";
 import type { TaskChanges, Todo } from "@/lib/types";
 import { Check, X, Undo2, StickyNote } from "lucide-react";
+import { ListTargets, OpenDailyNote } from "./TaskDestinations";
+import { ScheduleIndicator } from "./ScheduleIndicator";
+import { NotebookPen } from "lucide-react";
 import { RowActions } from "./RowActions";
 import { MoveToMenu } from "@/components/MoveToMenu";
 import { FLASH_TODO_EVENT, type FlashTodoDetail } from "@/lib/flash";
@@ -43,6 +46,8 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   }, []);
 
   const outline = useContext(OutlineContext);
+  const lists = useContext(ListTargets);
+  const openDailyNote = useContext(OpenDailyNote);
   const [panel, setPanel] = useState<Destination | null>(null);
   const selected = !!panel && panel.kind !== "expanded";
   const detailsOpen = selected || (panel?.kind === "expanded" && !!todo.checklist?.length);
@@ -65,7 +70,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   }
 
   function returnToTitle() {
-    const value = editTitle(todo);
+    const value = todo.text;
     caret.current = value.length;
     setConfirmingDelete(false);
     setEditText(value);
@@ -171,7 +176,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   }, [flashing]);
 
   function startEdit(e: MouseEvent<HTMLSpanElement>) {
-    const value = editTitle(todo);
+    const value = todo.text;
     const offset = e.detail ? caretAtPoint(e.currentTarget, displayText, e.clientX, e.clientY) : displayText.length;
     caret.current = value.length - displayText.length + offset;
     setConfirmingDelete(false);
@@ -180,13 +185,13 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   }
 
   function saveEdit() {
-    const changes = titleChanges(todo, editText);
+    const changes = titleChanges(todo, editText, lists);
     if (Object.keys(changes).length) onUpdate(todo.id, changes);
     setEditing(false);
   }
 
   function cancelEdit() {
-    setEditText(editTitle(todo));
+    setEditText(todo.text);
     setEditing(false);
   }
 
@@ -235,6 +240,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   );
   const showOptions = !editing && !isHeader;
   const priorityInRule = showOptions && !!todo.priority && !todo.completed;
+  const scheduled = !todo.completed && !!todo.time;
   const addActions = (
     <>
       {!filled && canExpand && (!isHeader || detailsOpen) && (
@@ -259,16 +265,24 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       {/* Keep the popover trigger mounted as it moves between toolbar and
           rule so keyboard focus returns to it after choosing a level. */}
       <div className={priorityInRule ? "task-indicators" : "contents"}>
-        {filled && (
+        {(filled || scheduled || todo.noteDate) && (
           <div className={priorityInRule ? "contents" : "task-indicators"}>
-            <DetailsIndicator
+            {filled && <DetailsIndicator
               ref={detailsToggle}
               todo={todo}
               expanded={detailsOpen}
               controls={detailsId}
               onToggle={canExpand ? toggleDetails : undefined}
-            />
+            />}
             {todo.notes && noteButton}
+            {todo.noteDate && openDailyNote && (
+              <button type="button" className="rule-control flex items-center justify-center rounded-sm text-purple-300 hover:text-white focus-visible:outline-2 focus-visible:outline-purple-400"
+                aria-label={`Open daily note for ${todo.noteDate}`} title={`Daily note · ${todo.noteDate}`}
+                onClick={() => openDailyNote(todo.noteDate!)}>
+                <NotebookPen className="size-3" />
+              </button>
+            )}
+            {scheduled && <ScheduleIndicator todo={todo} change={patch => onUpdate(todo.id, patch)} />}
           </div>
         )}
         {!priorityInRule && addActions}
@@ -320,6 +334,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       data-todo-id={todo.id}
       data-todo-source={source}
       data-focused={todo.focused || undefined}
+      data-time={todo.completed ? undefined : todo.time ?? undefined}
       data-priority={todo.completed ? undefined : todo.priority ?? undefined}
       className={cn("@container min-w-0", flashing && "animate-flash")}
     >

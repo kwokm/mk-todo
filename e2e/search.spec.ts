@@ -72,6 +72,23 @@ test.describe("Search", () => {
     await expect(page.locator(`[data-todo-id="${id}"]`)).toBeInViewport();
   });
 
+  test("search reveals a completed result without saving an expansion", async ({ page }) => {
+    const text = `e2e-search-done-${uid()}`;
+    const { id } = await seedListTodo(page, text);
+    const response = await page.request.patch(`/api/todos/${id}`, { data: { completed: true } });
+    expect(response.ok()).toBe(true);
+    await page.goto("/");
+    const row = page.locator(`[data-todo-id="${id}"]`);
+    const group = page.locator('[data-container-id^="list:"]').getByRole("button", { name: /^\d+ completed$/ }).last();
+    await expect(group).toHaveAttribute("aria-expanded", "false");
+    await expect(row).toBeHidden();
+    await searchAndPick(page, text);
+    await expect(row).toBeInViewport();
+    await page.reload();
+    await expect(group).toHaveAttribute("aria-expanded", "false");
+    await expect(row).toBeHidden();
+  });
+
   test("a list result opens the collapsed mobile sheet", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "Bottom sheet is mobile-only");
     const text = `e2e-search-sheet-${uid()}`;

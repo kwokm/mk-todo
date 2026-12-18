@@ -1,3 +1,4 @@
+import { localMcp } from "./localMcp";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { revealActions } from "./revealActions";
 
@@ -11,7 +12,7 @@ async function clean(request: APIRequestContext, date: string, marker: string) {
   }
 }
 
-test("inline shortcuts, priority choices, canonical editing and clearing", async ({ page }, info) => {
+test("inline shortcuts, priority choices, clean title editing and clearing", async ({ page }, info) => {
   const date = {desktop:"2094-02-11", tablet:"2094-03-11", mobile:"2094-04-11"}[info.project.name]!;
   const marker = crypto.randomUUID().slice(0, 8);
   await page.clock.setFixedTime(new Date(`${date}T12:00:00`));
@@ -41,7 +42,7 @@ test("inline shortcuts, priority choices, canonical editing and clearing", async
     await input.press("Escape");
     await rows.first().getByText(`First ${marker}`).click();
     const edit = page.getByLabel("Edit task");
-    await expect(edit).toHaveValue(`!1 First ${marker}`);
+    await expect(edit).toHaveValue(`First ${marker}`);
     await edit.fill(`First !2 ${marker}`);
     const changed = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(task.id));
     await edit.blur();
@@ -160,26 +161,6 @@ test("notes, subtask progress and priority share the title rule without moving t
   await page.keyboard.press("Escape");
 });
 
-// Run serially against a local build with a throwaway MCP token. Never
-// displace an existing focus, including when using the main database.
-function localMcp(request: APIRequestContext, baseURL?: string) {
-  const token = process.env.MK_TODO_TEST_TOKEN;
-  test.skip(!token || !baseURL, "Needs a local authenticated MCP build");
-  const endpoint = new URL("/api/mcp", baseURL);
-  expect(["127.0.0.1", "localhost", "[::1]"]).toContain(endpoint.hostname);
-  return async (name: string, args: object = {}) => {
-    const res = await request.post(endpoint.href, {
-      maxRedirects: 0,
-      headers: {Authorization: `Bearer ${token}`, Accept: "application/json, text/event-stream"},
-      data: {jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}},
-    });
-    expect(res.ok()).toBe(true);
-    const { result } = await res.json();
-    expect(result.isError).toBeFalsy();
-    return JSON.parse(result.content[0].text);
-  };
-}
-
 test("MCP and browser share the same global focus and priority", async ({ page, baseURL }, info) => {
   const call = localMcp(page.request, baseURL);
   const date = "2094-08-11";
@@ -216,6 +197,7 @@ test("MCP and browser share the same global focus and priority", async ({ page, 
     const finished = await (await checked).json();
     expect(finished).toMatchObject({completed:true, focused:false, priority:1, completedAt:expect.any(String)});
     expect((await call("list_destinations")).currentFocus).toBeNull();
+    await column.getByRole("button", {name:/^\d+ completed$/}).last().click();
     await expect(column.locator("[data-todo-id]").filter({hasText:marker}).last()).toHaveAttribute("data-todo-id", first.id);
     await expect(row(first.id)).not.toHaveAttribute("data-priority");
     await expect(row(first.id)).not.toHaveAttribute("data-focused");
@@ -297,6 +279,7 @@ test("named list checks move below open tasks in both the browser and MCP", asyn
       const {todos} = await call("list_tasks", {destination});
       expect(todos.map((t:{id:string}) => t.id).filter((id:string) => ids.includes(id))).toEqual(expected);
     }
+    await column.getByRole("button", {name:/^\d+ completed$/}).last().click();
     await checkOrder([urgent, plain, older]);
     for (const completed of [true, false]) {
       const saved = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(urgent));

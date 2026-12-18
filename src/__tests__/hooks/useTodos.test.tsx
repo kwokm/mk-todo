@@ -47,7 +47,7 @@ it("useUpdateTodo sends only the changed fields", async () => {
   await hook(useUpdateTodo).mutateAsync({ id: "a", source: `day:${TODAY}`, completed: true });
   expect(fetch).toHaveBeenCalledWith("/api/todos/a", expect.objectContaining({ method: "PATCH" }));
   const [, init] = vi.mocked(fetch).mock.calls[0];
-  expect(JSON.parse(init!.body as string)).toEqual({ completed: true });
+  expect(JSON.parse(init!.body as string)).toEqual({ source: `day:${TODAY}`, completed: true });
 });
 
 describe("todo mutations refresh the rollover preview", () => {
@@ -100,7 +100,7 @@ it("sends explicit clears and releases previous focus across columns", async () 
   queryClient.setQueryData(["listTodos","tab1","list1"], {todos:[old]});
   queryClient.setQueryData(["dayTodos",TODAY], {todos:[{id:"a", text:"A",priority:2}]});
   await hook(useUpdateTodo).mutateAsync({id:"a", source:`day:${TODAY}`, priority:null, focused:true});
-  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body))).toEqual({priority:null,focused:true});
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body))).toEqual({source:`day:${TODAY}`,priority:null,focused:true});
   expect(queryClient.getQueryData(["listTodos","tab1","list1"])).toEqual({todos:[{...old,focused:false}]});
 });
 

@@ -5,7 +5,10 @@ import dynamic from "next/dynamic";
 import { parseISO } from "date-fns";
 import type { NoteRequest } from "@/components/notes/NotesPanel";
 import { flashList } from "@/lib/flash";
-import { addDays, formatDateKey } from "@/lib/utils";
+import { useAgentUpdates } from "@/hooks/useAgentUpdates";
+import { useCalendarDate } from "@/hooks/useCalendarDate";
+import { formatDateKey } from "@/lib/utils";
+import { TaskDestinations, OpenDailyNote } from "@/components/TaskDestinations";
 import { TopBar } from "@/components/TopBar";
 import { CalendarView } from "@/components/CalendarView";
 import { TabBar } from "@/components/TabBar";
@@ -28,7 +31,8 @@ const NotesPanel = dynamic(() => import("@/components/notes/NotesPanel"), { ssr:
 export default function Home() {
   const viewport = useViewport();
   const { workspace, visibleDays, changeView } = useCalendarView(viewport);
-  const [selectedDate, setSelectedDate] = useState(() => new Date());
+  const { selectedDate, goToday, selectDate, navigate } = useCalendarDate();
+  useAgentUpdates();
   const { data: tabs = [] } = useTabs();
   const [activeTabId, setActiveTabId] = useState("");
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -64,11 +68,11 @@ export default function Home() {
   useEffect(() => {
     function handleSwipe(e: Event) {
       const { days } = (e as CustomEvent).detail;
-      setSelectedDate((prev) => addDays(prev, days));
+      navigate(days);
     }
     window.addEventListener("calendar-swipe", handleSwipe);
     return () => window.removeEventListener("calendar-swipe", handleSwipe);
-  }, []);
+  }, [navigate]);
 
   const resolvedActiveTabId = activeTabId || tabs[0]?.id || "";
 
@@ -85,26 +89,24 @@ export default function Home() {
       <GlobalShortcuts
         onToggleNotes={toggleNotes}
         onOpenPalette={() => setPaletteOpen(true)}
-        onToday={() => setSelectedDate(new Date())}
+        onToday={goToday}
       />
       <CommandPalette
         open={paletteOpen}
         onNotes={openNotes}
         onClose={() => setPaletteOpen(false)}
         tabs={tabs}
-        onToday={() => setSelectedDate(new Date())}
-        onNavigateDay={(date) => setSelectedDate(date)}
+        onToday={goToday}
+        onNavigateDay={selectDate}
         onShowTab={showTab}
       />
       <TopBar
         selectedDate={selectedDate}
         visibleDays={visibleDays}
         onViewChange={changeView}
-        onNavigate={(days) =>
-          setSelectedDate((prev) => addDays(prev, days))
-        }
-        onToday={() => setSelectedDate(new Date())}
-        onDateSelect={(date) => setSelectedDate(date)}
+        onNavigate={navigate}
+        onToday={goToday}
+        onDateSelect={selectDate}
         notesOpen={!!notes}
         onNotes={toggleNotes}
         onSearch={() => setPaletteOpen(true)}
@@ -115,6 +117,8 @@ export default function Home() {
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <div ref={workspace} className="flex min-w-0 flex-1 flex-col @container"
           inert={!!notes && (expanded || viewport === "mobile")}>
+      <OpenDailyNote.Provider value={date => openNotes({date})}>
+      <TaskDestinations tabs={tabs}>
       <TodoDndProvider>
         {viewport === "mobile" ? (
           <>
@@ -174,6 +178,8 @@ export default function Home() {
           </div>
         ) : null}
       </TodoDndProvider>
+      </TaskDestinations>
+      </OpenDailyNote.Provider>
         </div>
         {started && (
           <NotesPanel request={notes} tabs={tabs} expanded={expanded}
@@ -181,7 +187,7 @@ export default function Home() {
             show={(source) => {
               if (viewport === "mobile") closeNotes();
               setExpanded(false);
-              if (source.type === "day") setSelectedDate(parseISO(source.date));
+              if (source.type === "day") selectDate(parseISO(source.date));
               else showTab(source.tabId, source.listId);
             }}
           />

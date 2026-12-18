@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayTodos, editTitle, parseTitle, titleChanges } from "@/lib/task-state";
+import { displayTodos, parseTitle, titleChanges } from "@/lib/task-state";
 import type { Todo } from "@/lib/types";
 
 const task = (text: string, extra: Partial<Todo> = {}): Todo => ({
@@ -7,14 +7,14 @@ const task = (text: string, extra: Partial<Todo> = {}): Todo => ({
 });
 
 describe("task title shortcuts", () => {
-  it("uses the last priority, puts it first when editing and supports removing either marker", () => {
+  it("consumes commands once and preserves state on ordinary edits", () => {
     const parsed = parseTitle("Email !2 the team !now !1");
     expect(parsed).toEqual({ text: "Email the team", focused: true, priority: 1 });
     const row = task(parsed.text, parsed);
-    expect(editTitle(row)).toBe("!1 !now Email the team");
-    expect(titleChanges(row, "!1 Email the team")).toEqual({ focused: false });
-    expect(titleChanges(row, "Email the team !now")).toEqual({ priority: null });
-    expect(titleChanges(row, "!1 !now Updated")).toEqual({ text: "Updated" });
+    expect(row.text).toBe("Email the team");
+    expect(titleChanges(row, "Email !2 the team")).toEqual({ priority: 2 });
+    expect(titleChanges(row, "Email the team !0")).toEqual({ priority: null });
+    expect(titleChanges(row, "Updated")).toEqual({ text: "Updated" });
   });
 
   it.each(["# Project !1", "Some!1", "x !10", "https://site/!1", "`code !2 sample`", "Plan !nowhere", "[test !1 here](url)"])("keeps %s literal", (text) => {
@@ -37,14 +37,14 @@ it("lifts only focus across headings and preserves manual order within prioritie
 
 it("leaves legacy titles containing shortcuts alone until the title changes", () => {
   const legacy = task("Ticket !1");
-  expect(titleChanges(legacy, editTitle(legacy))).toEqual({});
+  expect(titleChanges(legacy, legacy.text)).toEqual({});
 });
 
 it("orders all five priorities ahead of unmarked tasks and leaves !6 literal", () => {
   const rows = ["Plain", "Five !5", "!3 Three", "Four !4", "Two !2", "One !1"]
     .map(title => task(title, parseTitle(title)));
-  expect(displayTodos(rows).map(editTitle)).toEqual([
-    "!1 One", "!2 Two", "!3 Three", "!4 Four", "!5 Five", "Plain",
+  expect(displayTodos(rows).map(t => t.text)).toEqual([
+    "One", "Two", "Three", "Four", "Five", "Plain",
   ]);
   expect(parseTitle("Title !6")).toEqual({text: "Title !6"});
 });

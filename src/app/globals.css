@@ -185,6 +185,9 @@
     box-shadow: inset 3px 0 0 #c084fc;
   }
   /* Keep the left edge neutral and tint the rule toward the priority number. */
+  [data-time]:not([data-priority]) > .task-line::after {
+    background-image: linear-gradient(to right, transparent 5%, rgb(125 211 252 / 45%));
+  }
   [data-priority] > .task-line::after {
     background-image: linear-gradient(
       to right,

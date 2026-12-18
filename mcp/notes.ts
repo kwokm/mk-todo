@@ -1,3 +1,4 @@
+import { notifyClients } from "./notify";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
@@ -14,10 +15,12 @@ import {
 } from "@/lib/note-store";
 import { matches } from "@/lib/notes";
 
-async function result(run: () => Promise<unknown>) {
+async function result(run: () => Promise<unknown>, write = false) {
   try {
+    const value = await run();
+    if (write) await notifyClients();
     return {
-      content: [{ type: "text" as const, text: JSON.stringify(await run()) }],
+      content: [{ type: "text" as const, text: JSON.stringify(value) }],
     };
   } catch (e) {
     return {
@@ -98,7 +101,7 @@ export function registerNotes(server: McpServer, today: () => string) {
       },
     },
     ({ date, markdown, heading, bookmarked }) =>
-      result(() => appendNote(date ?? today(), markdown, heading, bookmarked)),
+      result(() => appendNote(date ?? today(), markdown, heading, bookmarked), true),
   );
   server.registerTool(
     "edit_daily_notes",
@@ -120,6 +123,6 @@ export function registerNotes(server: McpServer, today: () => string) {
       },
     },
     ({ date, version, markdown, bookmarked }) =>
-      result(() => editNote(date, version, markdown, bookmarked)),
+      result(() => editNote(date, version, markdown, bookmarked), true),
   );
 }

@@ -5,7 +5,7 @@ import { createServer } from "../../mcp/server";
 import { redis } from "@/lib/redis";
 
 vi.mock("@/lib/redis", () => ({
-  redis: { hget: vi.fn(), hkeys: vi.fn(), hmget: vi.fn(), eval: vi.fn(), get: vi.fn(), pipeline: vi.fn(), zrange: vi.fn(), hgetall: vi.fn(), hset: vi.fn(), keys: vi.fn() },
+  redis: { set: vi.fn(), hget: vi.fn(), hkeys: vi.fn(), hmget: vi.fn(), eval: vi.fn(), get: vi.fn(), pipeline: vi.fn(), zrange: vi.fn(), hgetall: vi.fn(), hset: vi.fn(), keys: vi.fn() },
 }));
 
 let client: Client;
@@ -28,14 +28,16 @@ afterEach(async () => { await client.close(); });
 
 it("exposes daily notes alongside task and destination tools", async () => {
   expect((await client.listTools()).tools.map(t => t.name).sort()).toEqual([
-    "add_task", "append_note", "edit_daily_notes", "edit_task", "get_daily_notes", "list_destinations", "list_tasks", "search_notes", "search_tasks",
+    "add_task", "add_tasks", "append_note", "edit_daily_notes", "edit_subtask", "edit_task", "get_daily_notes",
+    "list_destinations", "list_note_tasks", "list_tasks", "list_unfinished", "move_task", "search_notes", "search_tasks", "task_history",
   ]);
 });
 
 it("uses the same day index as the app", async () => {
   const result = await call("add_task", { text: "Water plants", destination: "2028-02-29" });
   expect(result.isError).toBeFalsy();
-  expect(pipe.zadd).toHaveBeenCalledWith("day:2028-02-29", expect.objectContaining({ member: expect.any(String) }));
+  expect(redis.set).toHaveBeenCalledWith("agent-revision", expect.any(String));
+  expect(JSON.parse(String(vi.mocked(redis.eval).mock.calls[0][2]![0]))[0]).toMatchObject({destination:"day:2028-02-29", row:{text:"Water plants"}});
 });
 
 it("discovers and adds to an empty list", async () => {
@@ -44,19 +46,19 @@ it("discovers and adds to an empty list", async () => {
   vi.mocked(redis.get).mockImplementation(async key => key === "tabs" ? tabs : lists);
   expect(JSON.stringify(await call("list_destinations"))).toContain("list:home:food");
   expect((await call("add_task", { text: "Tea", destination: "list:home:food" })).isError).toBeFalsy();
-  expect(pipe.zadd).toHaveBeenCalledWith("list:home:food", expect.anything());
+  expect(JSON.parse(String(vi.mocked(redis.eval).mock.calls[0][2]![0]))[0]).toMatchObject({destination:"list:home:food"});
 });
 
 it.each(["2026-02-30", "list:home:missing", "not a day", ""])("refuses %s without creating a task", async destination => {
   vi.mocked(redis.get).mockResolvedValue([]);
   expect((await call("add_task", { text: "Tea", destination })).isError).toBe(true);
-  expect(pipe.hset).not.toHaveBeenCalled();
+  expect(redis.eval).not.toHaveBeenCalled();
 });
 
 it("edits only supplied fields, including reopening", async () => {
   vi.mocked(redis.eval).mockResolvedValue({ id: "t", text: "Tea", completed: false });
   expect((await call("edit_task", { id: "t", completed: false })).isError).toBeFalsy();
-  expect(redis.eval).toHaveBeenCalledWith(expect.any(String), ["todo:t", "task-focus"], ["t", JSON.stringify({ completed: false }), expect.any(String)]);
+  expect(redis.eval).toHaveBeenCalledWith(expect.any(String), ["todo:t", "task-focus"], ["t", JSON.stringify({ completed: false }), expect.any(String), expect.any(String)]);
 });
 
 it("does not write on invalid input or recreate a deleted task", async () => {
@@ -90,7 +92,7 @@ it("advertises and accepts priority and global focus on both writes", async () =
   vi.mocked(redis.eval).mockResolvedValueOnce({id:"a", priority:null, focused:false});
   expect((await call("edit_task", {id:"a", priority:null, focused:false})).isError).toBeFalsy();
   expect(redis.eval).toHaveBeenLastCalledWith(expect.any(String), ["todo:a","task-focus"],
-    ["a", JSON.stringify({priority:0,focused:false}), expect.any(String)]);
+    ["a", JSON.stringify({priority:0,focused:false}), expect.any(String), expect.any(String)]);
 });
 
 it("discovers the active task and available options without a destination", async () => {
@@ -99,6 +101,7 @@ it("discovers the active task and available options without a destination", asyn
   const result = await call("list_destinations");
   const data = JSON.parse((result.content as {text:string}[])[0].text);
   expect(data.currentFocus).toMatchObject({id:"active", focused:true, priority:3});
+  expect(data.taskOptions).not.toHaveProperty("repeat");
   expect(data.taskOptions.priorities.map((p: {level:number}) => p.level)).toEqual([1,2,3,4,5]);
 });
 
@@ -111,7 +114,7 @@ it("creates and edits details without dropping numeric notes or subtask IDs", as
   vi.mocked(redis.eval).mockResolvedValueOnce({...task, notes:{v:"42"}, checklist:JSON.stringify(checklist)});
   const edited = await call("edit_task", {id:task.id, checklist});
   expect(JSON.parse((edited.content as {text:string}[])[0].text)).toMatchObject({notes:"42", checklist});
-  expect(JSON.parse(String(vi.mocked(redis.eval).mock.calls[0][2]?.[1]))).toEqual({checklist:JSON.stringify(checklist)});
+  expect(JSON.parse(String(vi.mocked(redis.eval).mock.calls.at(-1)![2]?.[1]))).toEqual({checklist:JSON.stringify(checklist)});
 });
 
 it("rejects malformed details before writing, even alongside a valid title", async () => {
@@ -119,7 +122,7 @@ it("rejects malformed details before writing, even alongside a valid title", asy
   for (const bad of [{notes:"x".repeat(5001)}, {checklist:[item,item]}, {checklist:[{text:" "}]}]) {
     expect((await call("add_task", {text:"Pack", ...bad})).isError).toBe(true);
   }
-  expect(pipe.hset).not.toHaveBeenCalled();
+  expect(redis.eval).not.toHaveBeenCalled();
 });
 
 it("reads and appends one day without touching tasks",async()=>{
@@ -165,4 +168,40 @@ it.each(["2026-12-17", "list:home:chores"])("lists completed tasks last in %s, r
   const result = await call("list_tasks", {destination});
   const {todos} = JSON.parse((result.content as {text:string}[])[0].text);
   expect(todos).toMatchObject([{id:"b"}, {...done, focused:false}]);
+});
+
+it("rejects retired scheduling fields before writing tasks", async () => {
+  const retired = { text: "Trip", repeat: "weekly" };
+  expect((await call("add_task", retired)).isError).toBe(true);
+  expect((await call("add_tasks", { tasks: [retired] })).isError).toBe(true);
+  expect((await call("edit_task", { id: "a", ...retired })).isError).toBe(true);
+  expect(redis.eval).not.toHaveBeenCalled();
+});
+
+it("validates the entire batch before writing and resolves separate destinations", async () => {
+  const tasks = [{text:"Try",destination:"2098-01-01",time:"17:00",noteDate:"2097-12-21"}, {text:"Again",destination:"2098-01-02"}];
+  const invalid = await call("add_tasks", {tasks:[...tasks,{text:"Bad",destination:"2026-02-30"}]});
+  expect(invalid.isError).toBe(true);
+  expect(redis.eval).not.toHaveBeenCalled();
+  const result = await call("add_tasks",{tasks});
+  expect(result.isError).toBeFalsy();
+  expect(redis.eval).toHaveBeenCalledTimes(1);
+  expect(JSON.parse((result.content as {text:string}[])[0].text).tasks).toMatchObject([
+    {...tasks[0], destination:"day:2098-01-01"}, {...tasks[1], destination:"day:2098-01-02"},
+  ]);
+});
+
+it("verifies the source on move and patches one subtask by ID", async () => {
+  vi.mocked(redis.eval).mockResolvedValueOnce(0);
+  expect((await call("move_task", {id:"a",from:"2097-03-10",destination:"2097-03-11"})).isError).toBe(true);
+  expect(vi.mocked(redis.eval).mock.calls[0][1]).toContain("day:2097-03-10");
+  vi.mocked(redis.eval).mockResolvedValueOnce({id:"a",text:"Trip"});
+  expect((await call("edit_subtask", {id:"a",subtaskId:"b",done:false})).isError).toBeFalsy();
+  expect(JSON.parse(String(vi.mocked(redis.eval).mock.calls.at(-1)![2]![1]))).toEqual({subtask:{id:"b",done:false}});
+});
+
+it("rejects reversed and overlong unfinished ranges", async () => {
+  for (const to of ["2025-01-01","2027-01-01"]) {
+    expect((await call("list_unfinished",{from:"2026-01-01",to})).isError).toBe(true);
+  }
 });

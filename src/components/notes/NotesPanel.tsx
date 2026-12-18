@@ -252,7 +252,7 @@ export default function NotesPanel({
     else views.current.delete(date);
   }, []);
   const [dialog, setDialog] = useState<"calendar" | "saved" | null>(null);
-  const [task, setTask] = useState("");
+  const [task, setTask] = useState<Pick<Selection, "text" | "date"> | null>(null);
   const [cursor, setCursor] = useState<NoteRequest | null>(null);
   const [active, setActive] = useState(today);
   const [showToday, setShowToday] = useState(false);
@@ -403,10 +403,12 @@ export default function NotesPanel({
       if (document.hidden) void book.flush();
     };
     window.addEventListener("focus", reload);
+    window.addEventListener("mk:agent-update", reload);
     document.addEventListener("visibilitychange", flush);
     return () => {
       clearInterval(interval);
       window.removeEventListener("focus", reload);
+      window.removeEventListener("mk:agent-update", reload);
       document.removeEventListener("visibilitychange", flush);
       void book.flush();
     };
@@ -506,7 +508,7 @@ export default function NotesPanel({
     }
     if (action === "task") {
       setToolbar(null);
-      setTask(s.text);
+      setTask({text:s.text, date:s.date});
       return;
     }
     const r = s.view.coordsAtPos(s.from);
@@ -865,8 +867,9 @@ export default function NotesPanel({
       {task && (
         <TaskFromNote
           tabs={tabs}
-          text={task}
-          close={() => setTask("")}
+          text={task.text}
+          noteDate={task.date}
+          close={() => setTask(null)}
           show={show}
         />
       )}

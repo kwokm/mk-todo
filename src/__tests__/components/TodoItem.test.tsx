@@ -172,15 +172,15 @@ describe("TodoItem", () => {
 });
 
 describe("priority and focus", () => {
-  it("edits markers at the front, and removes only the cleared state", async () => {
+  it("edits a clean title and changes only the requested state", async () => {
     const onUpdate = vi.fn();
     render(<TodoItem todo={{...baseTodo, priority: 1, focused: true}} onUpdate={onUpdate} onDelete={vi.fn()} />);
     await userEvent.click(screen.getByText("Buy groceries"));
     const input = screen.getByRole("textbox");
-    expect(input).toHaveValue("!1 !now Buy groceries");
+    expect(input).toHaveValue("Buy groceries");
     await userEvent.clear(input);
-    await userEvent.type(input, "Buy groceries !1{Enter}");
-    expect(onUpdate).toHaveBeenCalledWith("t1", {focused:false});
+    await userEvent.type(input, "Buy !2 groceries{Enter}");
+    expect(onUpdate).toHaveBeenCalledWith("t1", {priority:2});
   });
 
   it("offers state choices with their shortcuts", async () => {
@@ -218,7 +218,7 @@ it("lets keyboard users confirm or escape deletion without starting a drag", asy
   expect(drag).not.toHaveBeenCalled();
 });
 
-it.each(["day:2026-12-17", "list:tab:chores"])("hides completed priority in %s but keeps the editing shortcut", async source => {
+it.each(["day:2026-12-17", "list:tab:chores"])("hides completed priority in %s and keeps the editor clean", async source => {
   const user = userEvent.setup();
   const { container } = render(<QueryClientProvider client={new QueryClient()}>
     <TodoItem source={source}
@@ -227,5 +227,19 @@ it.each(["day:2026-12-17", "list:tab:chores"])("hides completed priority in %s b
   expect(container.querySelector("[data-priority]")).toBeNull();
   expect(container.querySelector(".rule-priority")).toBeNull();
   await user.click(screen.getByText(baseTodo.text));
-  expect(screen.getByLabelText("Edit task")).toHaveValue("!2 Buy groceries");
+  expect(screen.getByLabelText("Edit task")).toHaveValue("Buy groceries");
+});
+
+it("keeps time in the rule, with a clean title", async () => {
+  const user = userEvent.setup();
+  const onUpdate = vi.fn();
+  render(<TodoItem todo={{...baseTodo, time:"19:00"}} onUpdate={onUpdate} onDelete={vi.fn()} />);
+  const schedule = screen.getByRole("button", {name:"7 PM"});
+  expect(schedule.closest(".task-indicators")).toBeTruthy();
+  await user.click(schedule);
+  await user.click(screen.getByRole("button",{name:"Remove time"}));
+  expect(onUpdate).toHaveBeenCalledWith("t1",{time:null});
+  await user.click(screen.getByText(baseTodo.text));
+  await user.keyboard("{End} @16:00{Enter}");
+  expect(onUpdate).toHaveBeenLastCalledWith("t1",{time:"16:00"});
 });

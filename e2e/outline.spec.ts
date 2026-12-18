@@ -5,8 +5,8 @@ async function notebook(request: APIRequestContext, date: string) {
   const path = `/api/todos/day/${date}`;
   const source = `day:${date}`;
   const prefix = crypto.randomUUID().slice(0, 6);
-  async function read(): Promise<Todo[]> {
-    const response = await request.get(path);
+  async function read(manual = false): Promise<Todo[]> {
+    const response = await request.get(manual ? path + "?order=manual" : path);
     return (await response.json()).todos.filter((t: Todo) => t.text.includes(prefix));
   }
   async function add(title: string, extra = {}) {
@@ -43,7 +43,8 @@ test("outline moves preserve order and completion and reject stale or lossy move
     ]);
     expect((await move({action:"promote"})).ok()).toBe(true);
     expect((await move({action:"promote"})).status()).toBe(409);
-    const result = await read();
+    const result = await read(true);
+    expect(await read()).toMatchObject([{id:parent.id},{id:third.id},{text:child.text,completed:true}]);
     expect(result).toMatchObject([{id:parent.id},{text:child.text,completed:true},{id:third.id}]);
     expect(result[0].checklist).toBeUndefined();
   } finally {

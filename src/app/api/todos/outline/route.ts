@@ -37,7 +37,8 @@ export async function POST(req: Request) {
       if index or not redis.call("ZSCORE", source, id) or
          redis.call("HGET", task, "text") ~= original or string.sub(original, 1, 2) == "# " then return 0 end
       if redis.call("GET", focus) == id or redis.call("HGET", task, "priority") or
-         redis.call("HGET", task, "notes") or redis.call("HGET", task, "checklist") then return -1 end
+         redis.call("HGET", task, "time") or
+         redis.call("HGET", task, "noteDate") or redis.call("HGET", task, "notes") or redis.call("HGET", task, "checklist") then return -1 end
       if #list >= tonumber(ARGV[8]) then return -2 end
       table.insert(list, {id=id, text=text, done=redis.call("HGET", task, "completed") == "true"})
       redis.call("HSET", parent, "checklist", cjson.encode(list), "updatedAt", now)

@@ -1,3 +1,4 @@
+import { scheduleCommand, type ListTarget } from "./schedule";
 import type { Priority, TaskChanges, Todo } from "./types";
 
 export const priorities = [
@@ -9,38 +10,35 @@ export const priorities = [
 ] as const;
 
 // Standalone markers only. Skip inline code and Markdown links entirely.
-export function parseTitle(value: string): TaskChanges & { text: string } {
+export function parseTitle(value: string, today = new Date(), lists: ListTarget[] = []): TaskChanges & { text: string } {
   const title = value.trim();
   if (title.startsWith("# ")) return { text: title };
   const changes: TaskChanges = {};
   const text = title.replace(
-    /`[^`]*`|\[[^\]]*\]\([^)]*\)|(?:^|\s)!(now|[1-5])(?=\s|$)/gi,
+    /`[^`]*`|\[[^\]]*\]\([^)]*\)|(?:^|\s)(!(?:now|[0-5])|@\S+)(?=\s|$)/gi,
     (match, marker?: string) => {
       if (!marker) return match;
-      if (marker.toLowerCase() === "now") changes.focused = true;
-      else changes.priority = Number(marker) as Priority;
+      if (marker.toLowerCase() === "!now") changes.focused = true;
+      else if (marker.startsWith("!")) changes.priority = marker === "!0" ? null : Number(marker[1]) as Priority;
+      else {
+        const command = scheduleCommand(marker, today, lists);
+        if (!command) return match;
+        Object.assign(changes, command);
+      }
       return "";
     }
   ).trim();
   return { text, ...changes };
 }
 
-export function editTitle(todo: Todo) {
-  return [todo.priority && `!${todo.priority}`, todo.focused && "!now", todo.text]
-    .filter(Boolean).join(" ");
-}
-
-// A removed marker is an explicit clear in the editor. API title edits
-// without markers leave the task's existing states alone.
-export function titleChanges(todo: Todo, value: string): TaskChanges {
-  if (value.trim() === editTitle(todo)) return {};
-  const { text, priority = null, focused = false } = parseTitle(value);
-  const changes: TaskChanges = {};
-  if (!text) return changes;
-  if (todo.text !== text) changes.text = text;
-  if ((todo.priority ?? null) !== priority) changes.priority = priority;
-  if (!!todo.focused !== focused) changes.focused = focused;
-  return changes;
+// Shortcuts are commands, never prefixes reconstructed from saved state.
+export function titleChanges(todo: Todo, value: string, lists: ListTarget[] = []): TaskChanges {
+  if (value.trim() === todo.text) return {};
+  const changes = parseTitle(value, new Date(), lists);
+  if (!changes.text) return {};
+  return Object.fromEntries(Object.entries(changes).filter(([field, next]) =>
+    next !== todo[field as keyof Todo]
+  ));
 }
 
 /** Project the saved manual order without moving any section boundaries. */
@@ -53,6 +51,10 @@ export function displayTodos<T extends Todo>(todos: T[]): T[] {
         if (a.completed !== b.completed) return a.completed ? 1 : -1;
         // Older checks have no timestamp. Keep their relative manual order.
         return (b.completedAt ?? "").localeCompare(a.completedAt ?? "");
+      }
+      if (a.time || b.time) {
+        if (!a.time || !b.time) return a.time ? 1 : -1;
+        if (a.time !== b.time) return a.time.localeCompare(b.time);
       }
       return (a.priority ?? 6) - (b.priority ?? 6);
     });

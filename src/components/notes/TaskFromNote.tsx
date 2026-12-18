@@ -15,11 +15,13 @@ export type Target =
   | { type: "list"; tabId: string; listId: string };
 export function TaskFromNote({
   text,
+  noteDate,
   tabs,
   close,
   show,
 }: {
   text: string;
+  noteDate: string;
   tabs: Tab[];
   close: () => void;
   show: (source: Target) => void;
@@ -53,15 +55,17 @@ export function TaskFromNote({
         };
     const key = source.type === "day" ? "day:" + source.date : destination;
     create.mutate(
-      { text: title.trim(), source },
+      { text: title.trim(), source, noteDate },
       {
         onSuccess: (t) => {
           close();
-          show(source);
+          const actual = t.destination ?? key;
+          const [, tabId, listId] = actual.split(":");
+          show(actual.startsWith("day:") ? {type:"day",date:actual.slice(4)} : {type:"list",tabId,listId});
           toast.success("Task created", {
             action: {
               label: "Undo",
-              onClick: () => remove.mutate({ id: t.id, source: key }),
+              onClick: () => remove.mutate({ id: t.id, source: actual }),
             },
           });
         },

@@ -2,12 +2,19 @@ import { detailsWrites, isValidChecklist, isValidNotes, readTodo } from "./detai
 import { redis } from "./redis";
 import { displayTodos, parseTitle, priorities } from "./task-state";
 import type { TaskChanges, Todo } from "./types";
+import { calendarToday, clockTime } from "./schedule";
+import { isValidSourceKey, isValidDateKey, isValidText } from "./validation";
+import { searchDate } from "./search-date";
+import { activityLua } from "./task-events";
 import { generateId } from "./utils";
-import { isValidText } from "./validation";
 
 export const FOCUS_KEY = "task-focus";
 
-export function taskChanges(input: TaskChanges): TaskChanges | null {
+function validDay(value: string) {
+  return typeof value === "string" && isValidDateKey(value) && !!searchDate(value);
+}
+
+export function taskChanges(input: TaskChanges, today = calendarToday("America/Los_Angeles")): TaskChanges | null {
   if (!input || typeof input !== "object") return null;
   const { text, priority, focused, completed, notes, checklist } = input;
   if (notes !== undefined && !isValidNotes(notes)) return null;
@@ -16,14 +23,24 @@ export function taskChanges(input: TaskChanges): TaskChanges | null {
   if (priority != null && !priorities.some(p => p.level === priority)) return null;
   if (focused !== undefined && typeof focused !== "boolean") return null;
   if (completed !== undefined && typeof completed !== "boolean") return null;
-  const changes: TaskChanges = text === undefined ? {} : parseTitle(text);
+  const changes: TaskChanges = text === undefined ? {} : parseTitle(text, today);
+  const { time, noteDate, destination } = input;
+  if (time != null && (typeof time !== "string" || time !== clockTime(time))) return null;
+  if (noteDate != null && !validDay(noteDate)) return null;
+  if (destination !== undefined) {
+    if (typeof destination !== "string" || !isValidSourceKey(destination) ||
+      (destination.startsWith("day:") && !validDay(destination.slice(4)))) return null;
+    changes.destination = destination;
+  }
+  if (time !== undefined) changes.time = time;
+  if (noteDate !== undefined) changes.noteDate = noteDate;
   if (text !== undefined && !isValidText(changes.text)) return null;
   if (notes !== undefined) changes.notes = notes;
   if (checklist !== undefined) changes.checklist = checklist;
   if (priority !== undefined) changes.priority = priority;
   if (focused !== undefined) changes.focused = focused;
   if (completed !== undefined) changes.completed = completed;
-  if (changes.text?.startsWith("# ") && (changes.priority || changes.focused)) return null;
+  if (changes.text?.startsWith("# ") && (changes.priority || changes.focused || changes.time)) return null;
   if (changes.completed && changes.focused) return null;
   return Object.keys(changes).length ? changes : null;
 }
@@ -47,99 +64,178 @@ export async function readTasks(source: string, req: Request) {
   return new URL(req.url).searchParams.get("order") === "manual" ? tasks : displayTodos(tasks);
 }
 
-export async function createTask(source: string, req: Request) {
-  const changes = taskChanges(await req.json().catch(() => null));
-  if (!changes?.text || changes.completed !== undefined) {
-    return Response.json({ error: "Invalid task fields" }, { status: 400 });
-  }
-  const id = generateId();
-  const now = new Date().toISOString();
-  const { text, priority, focused } = changes;
-  const { set } = detailsWrites(changes);
-  const row = { ...set, id, text, completed: false, createdAt: now, updatedAt: now, ...(priority && { priority }) };
-  if (focused) {
-    await redis.eval(
-      `redis.call("HSET", KEYS[1], "id", ARGV[1], "text", ARGV[2], "completed", "false",
-        "createdAt", ARGV[3], "updatedAt", ARGV[3])
-      if ARGV[4] ~= "" then redis.call("HSET", KEYS[1], "priority", ARGV[4]) end
-      if ARGV[6] ~= "" then redis.call("HSET", KEYS[1], "notes", ARGV[6]) end
-      if ARGV[7] ~= "" then redis.call("HSET", KEYS[1], "checklist", ARGV[7]) end
-      redis.call("ZADD", KEYS[2], ARGV[5], ARGV[1])
-      redis.call("SET", KEYS[3], ARGV[1])
-      return 1`,
-      [`todo:${id}`, source, FOCUS_KEY],
-      [id, text, now, String(priority ?? ""), String(Date.now()), set.notes ?? "", set.checklist ?? ""]
-    );
-  } else {
-    const pipe = redis.pipeline();
-    pipe.hset(`todo:${id}`, row);
-    pipe.zadd(source, { score: Date.now(), member: id });
-    await pipe.exec();
-  }
-  return Response.json(withState(row, focused ? id : null), { status: 201 });
+// Check list IDs against the current tab index before accepting an inline move.
+export async function knownDestination(source: string) {
+  if (!isValidSourceKey(source)) return false;
+  if (source.startsWith("day:")) return validDay(source.slice(4));
+  const [, tab, list] = source.split(":");
+  const [tabs, lists] = await Promise.all([
+    redis.get<{id:string}[]>("tabs"),
+    redis.get<{id:string}[]>(`tab:${tab}:lists`),
+  ]);
+  return !!tabs?.some(t => t.id === tab) && !!lists?.some(l => l.id === list);
 }
 
-// Check stale previews, completion and focus together. A concurrent edit
-// must never resurrect a deleted hash or clear another task's focus.
-export async function updateTask(id: string, changes: TaskChanges, fromSource?: string) {
-  // Lua may decode JSON null as an absent key. Zero means explicit clear.
+export function prepareTask(source: string, changes: TaskChanges) {
+  const { text, priority, focused, time, noteDate } = changes;
+  const { set } = detailsWrites(changes);
+  const destination = changes.destination ?? source;
+  const now = new Date().toISOString();
+  const row = {
+    ...set, id: generateId(), text, completed: false, createdAt: now, updatedAt: now,
+    ...(priority && { priority }), ...(time && { time }),
+    ...(noteDate && { noteDate }),
+  };
+  return { row, destination, focused: !!focused };
+}
+
+// One script for single and batch writes. Assign consecutive scores so pasted
+// or agent-created tasks retain their order even within one millisecond.
+export async function insertTasks(tasks: ReturnType<typeof prepareTask>[]) {
+  await redis.eval(`${activityLua}
+    local tasks = cjson.decode(ARGV[1])
+    local score = tonumber(ARGV[2])
+    for _, task in ipairs(tasks) do
+      local row = task.row
+      for field, value in pairs(row) do
+        redis.call("HSET", "todo:" .. row.id, field, tostring(value))
+      end
+      local tail = redis.call("ZRANGE", task.destination, -1, -1, "WITHSCORES")
+      score = math.max(score, tonumber(tail[2] or 0) + 1)
+      redis.call("ZADD", task.destination, score, row.id)
+      if task.focused then redis.call("SET", KEYS[1], row.id) end
+      record(row.id, "created", task.destination, row.createdAt, ARGV[2])
+    end
+    return 1
+  `, [FOCUS_KEY], [JSON.stringify(tasks), String(Date.now())]);
+  return tasks.map(({row, destination, focused}) => ({
+    ...withState(row, focused ? row.id : null), destination,
+  }));
+}
+
+export async function createTask(source: string, req: Request) {
+  const changes = taskChanges(await req.json().catch(() => null));
+  if (!changes?.text || changes.completed !== undefined ||
+      (changes.destination && !await knownDestination(changes.destination))) {
+    return Response.json({ error: "Invalid task fields or destination" }, { status: 400 });
+  }
+  const [task] = await insertTasks([prepareTask(source, changes)]);
+  return Response.json(task, { status: 201 });
+}
+
+export type SubtaskEdit = { id: string; done?: boolean; text?: string };
+type UpdateOptions = {
+  source?: string;
+  preview?: boolean;
+  subtask?: SubtaskEdit;
+};
+
+// Old tasks have no destination field. MCP callers without a source can
+// resolve it from the existing day/list indexes, then Lua verifies membership.
+export async function locateTask(id: string) {
+  const sources = (await Promise.all([redis.keys("day:*"), redis.keys("list:*")])).flat();
+  if (!sources.length) return undefined;
+  const pipe = redis.pipeline();
+  for (const key of sources) pipe.zscore(key, id);
+  const scores = await pipe.exec();
+  return sources.find((_, i) => scores[i] != null);
+}
+
+export async function updateTask(id: string, changes: TaskChanges, options: UpdateOptions = {}) {
   const { set, remove } = detailsWrites(changes);
-  const patch = { ...changes, ...set, ...(changes.priority === null && { priority: 0 }) };
+  let { source } = options;
+  const target = changes.destination;
+  if (target && !await knownDestination(target)) {
+    return Response.json({error:"Unknown destination"}, {status:400});
+  }
+  if (target && !source) {
+    source = await locateTask(id);
+    if (!source) return Response.json({error:"Task not found"}, {status:404});
+  }
+  const now = new Date();
+  const patch: Record<string, unknown> = { ...changes, ...set };
+  if (changes.priority === null) patch.priority = 0;
   for (const field of remove) patch[field] = "";
+  for (const field of ["time", "noteDate"]) {
+    if (patch[field] === null) patch[field] = "";
+  }
+  if (options.subtask) patch.subtask = options.subtask;
+  if (options.preview) patch.preview = true;
+
   const result = await redis.eval<string[], Todo | number>(
-    `
-    local key, focus = KEYS[1], KEYS[2]
+    `${activityLua}
+    local key, focus, source = KEYS[1], KEYS[2], KEYS[3]
+    local id, raw, now, score = unpack(ARGV)
     local old = redis.call("HGET", key, "text")
     if not old then return -1 end
-    if KEYS[3] and (string.sub(old, 1, 2) == "# " or not redis.call("ZSCORE", KEYS[3], ARGV[1])) then
-      return 0
-    end
-    local patch = cjson.decode(ARGV[2])
+    local patch = cjson.decode(raw)
+    if source and not redis.call("ZSCORE", source, id) then return 0 end
+    if patch.preview and string.sub(old,1,2) == "# " then return 0 end
     local text = patch.text or old
-    local heading = string.sub(text, 1, 2) == "# "
+    local heading = string.sub(text,1,2) == "# "
     local wasDone = redis.call("HGET", key, "completed") == "true"
     local done = patch.completed
     if done == nil then done = wasDone end
-    if (patch.focused and done) or (heading and (patch.focused or (patch.priority and patch.priority ~= 0))) then
-      return -2
+    if (patch.focused and done) or (heading and (patch.focused or (patch.priority and patch.priority ~= 0)
+      or (patch.time and patch.time ~= ""))) then return -2 end
+    if patch.subtask then
+      local items = cjson.decode(redis.call("HGET", key, "checklist") or "[]")
+      local found = false
+      for _, item in ipairs(items) do
+        if item.id == patch.subtask.id then
+          found = true
+          if patch.subtask.done ~= nil then item.done = patch.subtask.done end
+          if patch.subtask.text then item.text = patch.subtask.text end
+        end
+      end
+      if not found then return 0 end
+      patch.checklist = cjson.encode(items)
     end
-    local active = redis.call("GET", focus) == ARGV[1]
+    local active = redis.call("GET", focus) == id
     if done or heading or patch.focused == false then
       if active then redis.call("DEL", focus) end
       active = false
     elseif patch.focused then
-      redis.call("SET", focus, ARGV[1])
+      redis.call("SET", focus, id)
       active = true
     end
-    if done and not wasDone then
-      redis.call("HSET", key, "completedAt", ARGV[3])
-    elseif wasDone and not done then
-      redis.call("HDEL", key, "completedAt")
+    local destination = patch.destination or source
+    local moved = destination and destination ~= source
+    if moved then
+      redis.call("ZREM", source, id)
+      redis.call("ZADD", destination, score, id)
+      record(id, "moved", destination, now, score)
     end
-    if heading or patch.priority == 0 then
-      redis.call("HDEL", key, "priority")
-    elseif patch.priority then
-      redis.call("HSET", key, "priority", patch.priority)
-    end
-    for _, field in ipairs({"notes", "checklist"}) do
+    if heading or patch.priority == 0 then redis.call("HDEL", key, "priority")
+    elseif patch.priority then redis.call("HSET", key, "priority", patch.priority) end
+    if heading then patch.time = "" end
+    for _, field in ipairs({"notes", "checklist", "time", "noteDate"}) do
       if patch[field] == "" then redis.call("HDEL", key, field)
       elseif patch[field] then redis.call("HSET", key, field, patch[field]) end
     end
-    redis.call("HSET", key, "text", text, "completed", tostring(done), "updatedAt", ARGV[3])
-    local priority = redis.call("HGET", key, "priority")
-    return cjson.encode({id = ARGV[1], text = text, completed = done, focused = active,
-      completedAt = redis.call("HGET", key, "completedAt") or nil,
-      notes = redis.call("HGET", key, "notes") or nil,
-      checklist = redis.call("HGET", key, "checklist") or nil,
-      priority = priority and tonumber(priority) or nil,
-      createdAt = redis.call("HGET", key, "createdAt"), updatedAt = ARGV[3]})
+    redis.call("HSET", key, "text", text, "completed", tostring(done), "updatedAt", now)
+    if done and not wasDone then
+      redis.call("HSET", key, "completedAt", now)
+      record(id, "completed", destination, now, score)
+    elseif wasDone and not done then
+      redis.call("HDEL", key, "completedAt")
+      record(id, "reopened", destination, now, score)
+    elseif not moved and patch.completed == nil then
+      record(id, "edited", destination, now, score)
+    end
+    local fields = redis.call("HGETALL", key)
+    local row = {focused=active, destination=destination}
+    for i=1,#fields,2 do row[fields[i]]=fields[i+1] end
+    row.completed = done
+    row.priority = tonumber(row.priority)
+    return cjson.encode(row)
     `,
-    [`todo:${id}`, FOCUS_KEY, ...(fromSource ? [fromSource] : [])],
-    [id, JSON.stringify(patch), new Date().toISOString()]
+    [`todo:${id}`, FOCUS_KEY, ...(source ? [source] : [])],
+    [id, JSON.stringify(patch), now.toISOString(), String(now.getTime())]
   );
   if (result === -1) return Response.json({ error: "Todo not found" }, { status: 404 });
   if (result === 0) return Response.json({ error: "Task changed elsewhere" }, { status: 409 });
-  if (result === -2) return Response.json({ error: "Cannot focus completed tasks or rank headings" }, { status: 400 });
+  if (result === -2) return Response.json({ error: "Invalid task state" }, { status: 400 });
   if (typeof result === "number") throw new Error("Unexpected task response");
   return Response.json(readTodo({ ...result, priority: result.priority ?? null }));
 }

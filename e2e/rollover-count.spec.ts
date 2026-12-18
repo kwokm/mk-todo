@@ -20,7 +20,8 @@ test("completing yesterday's task refreshes today's count without a reload", asy
     await page.getByRole("button", { name: "Previous day" }).click();
     const row = page.locator(`[data-todo-id="${id}"]`).filter({ visible: true });
     await row.getByRole("button", { name: "Mark complete" }).click();
-    await expect(row.getByRole("button", { name: "Mark incomplete" })).toBeVisible();
+    await expect(row).toBeHidden();
+    await expect(page.locator(`[data-container-id="day:${yesterday}"]`).getByRole("button", {name:/^\d+ completed$/}).last()).toBeVisible();
     if (todos.length === 1) await expect(pill).toHaveCount(0);
     else await expect(pill).toHaveText(`${todos.length - 1} unfinished from earlier`);
   } finally {

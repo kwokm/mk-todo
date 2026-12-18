@@ -10,7 +10,23 @@ A personally optimized todo list and productivity engine — built around a note
 - Use **3 days** or **5 days** in the top bar when the calendar is at least 1,024 px wide. The five-day view starts with the selected date. Your browser remembers your choice.
 - Mobile shows one day without the switch. Narrowing the calendar with Notes temporarily reduces the number of days shown.
 - Navigate by day or week with slide transitions and swipe-to-navigate on mobile
-- Today's column is highlighted with a purple accent
+- Today's column is highlighted with a purple accent. The calendar follows local midnight when viewing today, including after sleep. Browsing another date keeps it selected.
+
+### Scheduling
+
+Write `Dinner @fri @7pm` and press Enter or click away. The task becomes **Dinner** on Friday at 7 PM. Reopening shows the clean title. Commands work as separate words anywhere outside Markdown code, links and headings. A new command changes only its own setting.
+
+| Type | Result |
+| --- | --- |
+| `@tomorrow`, `@fri`, `@dec16`, `@9/16`, `@2027-01-15`, `@+3` | Send to a day. Relative dates count from today. |
+| `@reading-list` | Send to the uniquely named Reading List. Type `@` to see choices. |
+| `@7PM`, `@7:30am`, `@16:00` | Show a local time in the rule. These reminders do not send alerts. |
+| `@16`, `@1630` | Set 4 PM or 4:30 PM in compact 24-hour time. Morning times also accept `@9` and `@930`. |
+| `@off`, `!0` | Remove the time or clear priority, respectively. |
+
+Timed tasks follow untimed work in each section, earliest first, above completed tasks. Focus still pins a task. Select a time to change or remove it.
+
+Completed tasks start collapsed in each section. Select the count to expand them. The app remembers your choice for that section and reveals hidden search results.
 
 ### Tabbed Lists
 - Organize todos into named tabs, each containing multiple lists
@@ -21,7 +37,7 @@ A personally optimized todo list and productivity engine — built around a note
 
 Open **Notes** in the top bar for today’s writing space. Scroll up for earlier days, or use the calendar to jump to any date. Muted dots mark written days. Purple dots mark bookmarked days. A date heading brings its tasks into view. Drag the panel edge or focus it and press an arrow key to resize.
 
-Markdown renders as you type. The active line reveals its markup. Bookmark a whole day from its date row. To delete the note, choose × and confirm with the red check. Undo restores the note and its bookmark if the day is still empty. Select a passage to format it or create a task in a day or list. The note stays intact. Checkboxes in notes are local to the document.
+Markdown renders as you type. The active line reveals its markup. Bookmark a whole day from its date row. To delete the note, choose × and confirm with the red check. Undo restores the note and its bookmark if the day is still empty. Select a passage to format it or create a task in a day or list. The note stays intact. The notebook icon on the task returns to the source day. Checkboxes in notes are local to the document.
 
 - Cmd/Ctrl+F searches the open notebook. Enter and Shift+Enter cycle through matches.
 - Cmd/Ctrl+K searches notes alongside tasks and lists.
@@ -115,18 +131,27 @@ Install the app's development dependencies with `bun install --frozen-lockfile -
 | `list_tasks` | `{"destination":"tomorrow"}` | Reads the day or list in display order. |
 | `search_tasks` | `{"query":"dentist"}` | Finds up to 20 matches across days and lists. Use at least two characters. |
 | `add_task` | `{"text":"Book dentist","destination":"2027-01-19","priority":2}` | Appends a task and returns its ID. |
-| `edit_task` | `{"id":"TASK_ID","focused":true}` | Changes text, completion, priority, focus, notes or subtasks. Omitted fields are preserved. |
+| `edit_task` | `{"id":"TASK_ID","focused":true}` | Changes only supplied fields. |
+| `move_task` | `{"id":"TASK_ID","from":"today","destination":"tomorrow","time":"16:00"}` | Move and optionally retime. A stale source fails. |
+| `edit_subtask` | `{"id":"TASK_ID","subtaskId":"ITEM_ID","done":true}` | Change one item's text or completion without replacing its siblings. |
+| `add_tasks` | `{"tasks":[{"text":"Pack","destination":"today"},{"text":"Depart","destination":"tomorrow","time":"07:30"}]}` | Validate and insert 1–25 tasks together in order. Only one can request focus. |
+| `list_unfinished` | `{"from":"2027-01-01","to":"2027-01-07"}` | Unfinished tasks across 1–93 inclusive calendar days. |
+| `task_history` | `{"from":"2027-01-01","to":"2027-01-07","action":"completed"}` | Activity in the local date range. Optionally filter by task ID or action. |
 
-Omitting the destination uses today in the time zone reported by `list_destinations`. For a named list, copy the exact `list:tabId:listId` key from `list_destinations`. For an edit, match the ID and location first. If a write times out, check whether it landed before retrying. The server exposes no delete tool. Refresh an open browser view to see external edits immediately.
+Omitting the destination uses today in the time zone reported by `list_destinations`. For a named list, copy the exact `list:tabId:listId` key from `list_destinations`. For an edit, match the ID and location first. If a write times out, check whether it landed before retrying. The server exposes no delete tool. Visible browser tabs check for MCP changes every ten seconds. Refreshes wait for active task edits to finish.
+
+Use structured `time` (24-hour HH:MM) and `noteDate` (YYYY-MM-DD) with `add_task`, `add_tasks` and `edit_task`. Send null to clear a field. A link points to the whole daily note and leaves its text unchanged.
+
+For `list_unfinished`, `task_history` and `list_note_tasks`, pass `nextOffset` as `offset` until absent. Pages contain up to 50 results. History covers the latest 10,000 recorded events since tracking began. Actions include created, edited, completed, reopened, moved, deleted and restored. Titles reflect current task text and disappear on deletion. This history is for recaps and does not reconstruct older task contents.
 
 
 ### Priority and focus
 
-Type `!1` (urgent), `!2` (high), `!3` (medium), `!4` (low), `!5` (lowest) or `!now` (focus) as separate words anywhere in a task. Click the target or priority number for the same choices. Select the checked level again to clear priority. Editing puts the shortcuts first. Remove them to clear. Priorities sort within headings. One focused task rises above its column until released, completed or replaced.
+Type `!1` (urgent), `!2` (high), `!3` (medium), `!4` (low), `!5` (lowest) or `!now` (focus) as separate words anywhere in a task. Click the target or priority number for the same choices. Select the checked level again to clear priority. Shortcuts disappear on save. Plain edits preserve priority and focus. Type another level to replace priority or `!0` to clear it. Priorities sort within headings. One focused task rises above its column until released, completed or replaced.
 
-In days and named lists, checked tasks move below open tasks in their section, most recently checked first. Hover or edit to see its saved priority. Reopening restores its priority position and leaves focus off.
+In days and named lists, checked tasks move below open tasks in their section, most recently checked first. Hover to see its saved priority. Reopening restores its priority position and leaves focus off.
 
-Both MCP write tools accept `priority` as 1 through 5 or null to clear and `focused` as true or false. Prefer those fields over embedding shortcuts in text. Explicit fields win. Plain title edits preserve both states. Use `completed: false` to reopen. Headings cannot be ranked or focused.
+Task creation and editing accept `priority` as 1 through 5 or null to clear and `focused` as true or false. Prefer those fields over embedding shortcuts in text. Explicit fields win. Plain title edits preserve both states. Use `completed: false` to reopen. Headings cannot be ranked or focused.
 
 
 ### Notes and subtasks
@@ -138,16 +163,17 @@ Click the chevron beside a task to show its notes and subtasks. The note icon on
 - Press Enter in a subtask to insert another directly below. On a blank line after a new task, Tab starts a subtask under it.
 - Hover over a subtask or focus it to reveal the checkmark, up and down arrows, and delete button. Touch screens show these controls directly. Drag the grip or press Alt+↑/↓ to reorder. Checking every item leaves the parent open.
 
-Both MCP write tools accept `notes` (up to 5,000 characters) and `checklist` (up to 50 items, 200 characters each). For example, `add_task` accepts `{"text":"Pack","notes":"Gate **4**","checklist":[{"text":"Passport"}]}`. New items receive IDs and default to unfinished.
+Task creation and editing accept `notes` (up to 5,000 characters) and `checklist` (up to 50 items, 200 characters each). For example, `add_task` accepts `{"text":"Pack","notes":"Gate **4**","checklist":[{"text":"Passport"}]}`. New items receive IDs and default to unfinished.
 
 A supplied checklist replaces the full list. Read the latest task before editing and send all items in order, preserving their `id`, `text` and `done` fields. Omitted fields on the parent stay unchanged. To clear notes send `""`. To clear subtasks send `[]`.
 
 ### Daily notes via MCP
 
-Hosted and stdio clients can use the following tools. Set `MK_TODO_NOTES_MCP=off` on the server to hide all four. The browser API uses the same access model as the rest of the web app. Protect the app and its API before storing private notes. The MCP bearer alone does not protect browser routes.
+Hosted and stdio clients can use the following tools. Set `MK_TODO_NOTES_MCP=off` on the server to hide the daily-note tools. The browser API uses the same access model as the rest of the web app. Protect the app and its API before storing private notes. The MCP bearer alone does not protect browser routes.
 
 | Tool | Example | Behavior |
 | --- | --- | --- |
+| `list_note_tasks` | `{"date":"2026-12-17"}` | Find linked tasks across all days and lists. |
 | `get_daily_notes` | `{"date":"2026-12-17"}` | Read one day, defaulting to today. Alternatively pass `from` and/or `to` for an inclusive range. |
 | `search_notes` | `{"query":"research"}` | Find literal, case-insensitive passages with dates and offsets. Optionally limit the date range. |
 | `append_note` | `{"markdown":"Test on Friday","heading":"Review"}` | Append to today or a supplied date. An optional heading names an existing section or creates one. |

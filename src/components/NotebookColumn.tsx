@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useContext,
   useState,
   useRef,
   useEffect,
@@ -18,6 +19,10 @@ import {
 } from "@dnd-kit/sortable";
 import type { TaskChanges, Todo } from "@/lib/types";
 import { cn, formatDateKey } from "@/lib/utils";
+import { ChevronRight } from "lucide-react";
+import { FLASH_TODO_EVENT, type FlashTodoDetail } from "@/lib/flash";
+import { notebookRows } from "@/lib/completed";
+import { ListTargets } from "./TaskDestinations";
 import { TaskInput } from "./TaskOptions";
 import { displayTodos, parseTitle } from "@/lib/task-state";
 import { SortableTodoItem } from "@/components/SortableTodoItem";
@@ -49,11 +54,48 @@ export function NotebookColumn({
   onDeleteTodo,
 }: NotebookColumnProps) {
   const viewport = useViewport();
+  const lists = useContext(ListTargets);
   // Mount the editor on the very first Tab, before the query cache publishes
   // the optimistic task. A second keystroke can arrive in that interval.
   const [opening, setOpening] = useState<Todo | null>(null);
   const todos = displayTodos(opening && !manualTodos.some(t => t.id === opening.id)
     ? [...manualTodos, opening] : manualTodos);
+  const expandedKey = "mk-todo:expanded-completed:" + containerId;
+  const [expanded, setExpanded] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(expandedKey) ?? "[]"));
+    } catch {
+      return new Set();
+    }
+  });
+  // Search reveals a result without changing the user's saved preferences.
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const visibleGroups = revealed === null ? expanded : new Set([...expanded, revealed]);
+  const rows = notebookRows(todos, visibleGroups);
+  function toggleGroup(section: string) {
+    const next = new Set(expanded);
+    if (revealed === section) setRevealed(null);
+    else if (next.has(section)) next.delete(section);
+    else next.add(section);
+    setExpanded(next);
+    try {
+      if (next.size) localStorage.setItem(expandedKey, JSON.stringify([...next]));
+      else localStorage.removeItem(expandedKey);
+    } catch { /* Folding remains available without storage. */ }
+  }
+  useEffect(() => {
+    if (!rows.some(row => "section" in row && row.hiddenIds.length)) return;
+    function expandSearchHit(event: Event) {
+      const { id } = (event as CustomEvent<FlashTodoDetail>).detail;
+      const group = rows.find(row => "section" in row && row.hiddenIds.includes(id));
+      if (group && "section" in group) {
+        setRevealed(group.section);
+      }
+    }
+    window.addEventListener(FLASH_TODO_EVENT, expandSearchHit);
+    return () => window.removeEventListener(FLASH_TODO_EVENT, expandSearchHit);
+  }, [rows]);
+
   // Persist immediately, but let the checkmark finish before the rows slide.
   const column = useRef<HTMLDivElement>(null);
   const move = useRef<{ positions: Map<HTMLElement, number>; delay: number } | null>(null);
@@ -83,7 +125,7 @@ export function NotebookColumn({
 
   const minLines = viewport === "mobile" ? 20 : 13;
   // Always leave two blank lines under the last todo, even on long days.
-  const emptyLines = emptyLinesProp ?? Math.max(minLines - todos.length, 2);
+  const emptyLines = emptyLinesProp ?? Math.max(minLines - rows.length, 2);
   const [activeLineIndex, setActiveLineIndex] = useState<number | null>(null);
   const [inputText, setInputText] = useState("");
   const outline = useOutline((text) => {
@@ -188,7 +230,7 @@ export function NotebookColumn({
       return;
     }
     if ((tab || e.key === "Enter") && inputText.trim()) {
-      if (!parseTitle(inputText).text) return;
+      if (!parseTitle(inputText, new Date(), lists).text) return;
       setInputText("");
       if ((tab || e.shiftKey) && !inputText.trim().startsWith("# ")) {
         e.preventDefault();
@@ -212,7 +254,7 @@ export function NotebookColumn({
   }
 
   function handleBlur() {
-    if (parseTitle(inputText).text) {
+    if (parseTitle(inputText, new Date(), lists).text) {
       create(inputText.trim());
     }
     setActiveLineIndex(null);
@@ -242,7 +284,7 @@ export function NotebookColumn({
     handleLineClick(todos.length + renderedEmptyLines + fillLineAt(e));
   }
 
-  const todoIds = todos.map((t) => t.id);
+  const todoIds = rows.flatMap(row => "section" in row ? [] : [row.id]);
 
   return (
     <div ref={column} className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -259,7 +301,15 @@ export function NotebookColumn({
       >
         <OutlineContext.Provider value={outline}>
           <SortableContext items={todoIds} strategy={verticalListSortingStrategy}>
-            {todos.map((todo) => (
+            {rows.map((todo) => "section" in todo ? (
+              <button key={"completed:" + todo.section} type="button"
+                aria-expanded={visibleGroups.has(todo.section)}
+                onClick={() => toggleGroup(todo.section)}
+                className="flex h-11 mouse:h-8 items-center gap-2 px-2 text-xs text-white/55 hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400">
+                <ChevronRight className={cn("size-3.5", visibleGroups.has(todo.section) && "rotate-90")} />
+                {todo.count} completed
+              </button>
+            ) : (
               <SortableTodoItem
                 key={outline.keys.get(todo.id) ?? todo.id}
                 todo={todo}
@@ -288,6 +338,7 @@ export function NotebookColumn({
               {isActive ? (
                 <TaskInput
                   aria-label="New task"
+                  data-task-composer=""
                   ref={inputRef}
                   type="text"
                   value={inputText}

@@ -1,13 +1,16 @@
+import { notifyClients } from "./notify";
 import { registerNotes } from "./notes";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import * as day from "@/app/api/todos/day/[date]/route";
 import * as list from "@/app/api/todos/list/[tabId]/[listId]/route";
-import { PATCH } from "@/app/api/todos/[id]/route";
+import { calendarToday, clockTime } from "@/lib/schedule";
+import { noteDate } from "@/lib/note-store";
+import { history, linkedTasks, unfinished } from "./reports";
 import { GET as search } from "@/app/api/search/route";
 import { redis } from "@/lib/redis";
 import { searchDate } from "@/lib/search-date";
-import { FOCUS_KEY, withState } from "@/lib/task-store";
+import { FOCUS_KEY, withState, prepareTask, insertTasks, knownDestination, taskChanges, updateTask } from "@/lib/task-store";
 import { priorities } from "@/lib/task-state";
 import type { Tab, Todo, TodoList, TaskChanges } from "@/lib/types";
 import { CHECKLIST_ITEM_MAX_LENGTH, CHECKLIST_MAX_ITEMS, NOTES_MAX_LENGTH } from "@/lib/details";
@@ -19,6 +22,9 @@ const destination = z.string().trim().min(1).optional().describe(
 );
 const text = z.string().max(500).refine(isValidText, "Provide nonblank task text.");
 const state = {
+  time: z.string().refine(t => clockTime(t) === t, "Use HH:MM").nullable().optional()
+    .describe("Local 24-hour time, e.g. 19:00. Visual only, no alert. Null clears."),
+  noteDate: noteDate.nullable().optional().describe("Link to the daily note on YYYY-MM-DD. Null unlinks. Does not edit the note."),
   notes: z.string().max(NOTES_MAX_LENGTH).optional()
     .describe("Markdown notes. Empty string clears notes. Omit to preserve."),
   checklist: z.array(z.object({
@@ -46,49 +52,58 @@ const read = { readOnlyHint: true, openWorldHint: false };
 const write = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
 // Invoke the same handlers in-process. No network listener or running Next server.
-function request(method: string, body?: object) {
-  return new Request("http://localhost/api/todos", { method, body: JSON.stringify(body) });
-}
+const request = () => new Request("http://localhost/api/todos");
 
 async function listsFor(tabId: string) {
   return (await redis.get<TodoList[]>(`tab:${tabId}:lists`)) ?? [];
 }
 
-// Convert the user's calendar day to local date parts before relative date math.
-function calendarToday(timeZone?: string) {
-  const now = new Date();
-  if (!timeZone) return now;
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone, year: "numeric", month: "numeric", day: "numeric",
-  }).formatToParts(now);
-  const part = (name: string) => Number(parts.find(p => p.type === name)?.value);
-  return new Date(part("year"), part("month") - 1, part("day"));
-}
-
-async function tasks(today: Date, target = "today", value?: TaskChanges): Promise<Response> {
-  const req = value === undefined ? request("GET") : request("POST", value);
-  if (target.startsWith("list:")) {
-    const parts = target.split(":");
-    const [, tabId, listId] = parts;
-    if (parts.length === 3 && isValidId(tabId) && isValidId(listId)) {
-      const tabs = await redis.get<Tab[]>("tabs");
-      if (tabs?.some(t => t.id === tabId) && (await listsFor(tabId)).some(l => l.id === listId)) {
-        const context = { params: Promise.resolve({ tabId, listId }) };
-        return value === undefined ? list.GET(req, context) : list.POST(req, context);
-      }
-    }
-    return Response.json({ error: "Unknown list. Use list_destinations to find its key." }, { status: 400 });
-  }
-
+function resolveTarget(today: Date, target = "today") {
+  if (target.startsWith("list:")) return target;
   const date = searchDate(target.replace(/^day:/, ""), today);
-  if (!date) return Response.json({ error: "Invalid date. Use YYYY-MM-DD." }, { status: 400 });
-  const context = { params: Promise.resolve({ date: formatDateKey(date) }) };
-  return value === undefined ? day.GET(req, context) : day.POST(req, context);
+  return date ? "day:" + formatDateKey(date) : null;
 }
 
-async function result(run: () => Promise<Response>) {
+function invalid(error = "Invalid fields or destination. Check list_destinations.") {
+  return Response.json({error}, {status:400});
+}
+
+async function tasks(today: Date, target?: string): Promise<Response> {
+  const key = resolveTarget(today, target);
+  if (!key || !await knownDestination(key)) return invalid();
+  if (key.startsWith("list:")) {
+    const [, tabId, listId] = key.split(":");
+    return list.GET(request(), {params:Promise.resolve({tabId,listId})});
+  }
+  return day.GET(request(), {params:Promise.resolve({date:key.slice(4)})});
+}
+
+const addSchema = z.object({ text, destination, ...state }).strict();
+const taskId = z.string().refine(isValidId, "Invalid task ID.");
+const offset = z.number().int().nonnegative().default(0);
+const range = { from:noteDate, to:noteDate, offset };
+
+async function addTasks(today: Date, entries: z.infer<typeof addSchema>[], batch: boolean) {
+  const prepared = [];
+  for (const {destination,...values} of entries) {
+    const key = resolveTarget(today, destination);
+    const changes = taskChanges(taskFields(values), today);
+    if (!key || !changes?.text) return invalid();
+    // An explicit destination takes precedence over an inline shortcut.
+    if (destination) changes.destination = key;
+    prepared.push(prepareTask(key, changes));
+  }
+  if (prepared.filter(t => t.focused).length > 1) return invalid("Only one task may be focused");
+  const keys = [...new Set(prepared.map(t => t.destination))];
+  if (!(await Promise.all(keys.map(knownDestination))).every(Boolean)) return invalid();
+  const added = await insertTasks(prepared);
+  return Response.json(batch ? {tasks:added} : added[0], {status:201});
+}
+
+async function result(run: () => Promise<Response>, changed = false) {
   try {
     const response = await run();
+    if (changed && response.ok) await notifyClients();
     if (response.status >= 500) throw new Error();
     return { isError: !response.ok, content: [{ type: "text" as const, text: await response.text() }] };
   } catch {
@@ -98,7 +113,7 @@ async function result(run: () => Promise<Response>) {
 }
 
 export function createServer(timeZone?: string) {
-  const server = new McpServer({ name: "mk-todo", version: "1.2.0" });
+  const server = new McpServer({ name: "mk-todo", version: "1.3.0" });
   server.registerTool("list_destinations", {
     description: "Get today's date, tabs and list keys (including empty lists), task options and the current global focus.",
     inputSchema: z.object({}).strict(), annotations: read,
@@ -113,6 +128,8 @@ export function createServer(timeZone?: string) {
         checklistMaxItems: CHECKLIST_MAX_ITEMS,
         checklistItemMaxLength: CHECKLIST_ITEM_MAX_LENGTH,
         clearPriority: null,
+        time: "HH:MM local, no alert. Null clears.",
+        noteDate: "Link a daily note by date. Null unlinks.",
         focused: "One unfinished task globally. !now sets focus. Completion clears it.",
       },
       currentFocus: current && !current.completed ? withState(current, focus) : null,
@@ -126,7 +143,7 @@ export function createServer(timeZone?: string) {
   }));
 
   server.registerTool("list_tasks", {
-    description: "Read a day or list in display order with IDs, completion, priority, focus, notes and subtasks. Focus first, then priorities within each heading. Each section ends with completed tasks, most recently checked first.",
+    description: "Read a day or list in display order with IDs, completion, priority, focus, notes and subtasks. Focus first, then priorities within each heading. Timed reminders follow untimed tasks chronologically. Each section ends with completed tasks, most recently checked first.",
     inputSchema: z.object({ destination }).strict(), annotations: read,
   }, ({ destination }) => result(() => tasks(calendarToday(timeZone), destination)));
 
@@ -137,11 +154,17 @@ export function createServer(timeZone?: string) {
 
   server.registerTool("add_task", {
     description: "Add one task to a day or list with optional priority, focus, Markdown notes and subtasks. Returns the new task with its ID. Do not repeat a successful call.",
-    inputSchema: z.object({ text, destination, ...state }).strict(), annotations: { ...write, idempotentHint: false },
-  }, ({ destination, ...values }) => result(() => tasks(calendarToday(timeZone), destination, taskFields(values))));
+    inputSchema: addSchema, annotations: { ...write, idempotentHint: false },
+  }, entry => result(() => addTasks(calendarToday(timeZone), [entry], false), true));
+
+  server.registerTool("add_tasks", {
+    description:"Create up to 25 tasks in order with individual destinations, schedules, checklists and note links. Validate all before writing. Do not repeat a successful batch.",
+    inputSchema:z.object({tasks:z.array(addSchema).min(1).max(25)}).strict(),
+    annotations:{...write,idempotentHint:false},
+  }, args => result(() => addTasks(calendarToday(timeZone), args.tasks, true),true));
 
   server.registerTool("edit_task", {
-    description: "Edit text, priority, focus, completion, notes or the full checklist by ID. Supply only changed fields. Completing clears focus and keeps priority. Reopen with completed=false.",
+    description: "Edit text, priority, focus, time, noteDate, completion, notes or the full checklist by ID. Use edit_subtask for one item. Supply only changed fields. Completing clears focus and keeps priority. Reopen with completed=false.",
     inputSchema: z.object({
       id: z.string().refine(isValidId, "Invalid task ID."),
       text: text.optional(),
@@ -149,9 +172,50 @@ export function createServer(timeZone?: string) {
       ...state,
     }).strict(),
     annotations: write,
-  }, ({ id, ...changes }) => result(() => PATCH(request("PATCH", taskFields(changes)), { params: Promise.resolve({ id }) })));
+  }, ({id, ...values}) => result(async () => {
+    const today = calendarToday(timeZone);
+    const changes = taskChanges(taskFields(values), today);
+    return changes ? updateTask(id, changes) : invalid();
+  }, true));
+
+  server.registerTool("move_task", {
+    description:"Move or reschedule an existing task. Supply its current day or list as from and the new destination. A stale source fails safely.",
+    inputSchema:z.object({id:taskId, from:destination.unwrap(), destination:destination.unwrap(), time:state.time}).strict(),
+    annotations:write,
+  }, ({id,from,destination,time}) => result(async () => {
+    const today = calendarToday(timeZone);
+    const source = resolveTarget(today,from);
+    const target = resolveTarget(today,destination);
+    if (!source || !target || !await knownDestination(source)) return invalid();
+    return updateTask(id, {destination:target,time}, {source});
+  },true));
+
+  server.registerTool("edit_subtask", {
+    description:"Update one checklist item by parent task ID and subtask ID. Preserve siblings, order and parent completion.",
+    inputSchema:z.object({id:taskId,subtaskId:taskId,done:z.boolean().optional(),
+      text:z.string().trim().min(1).max(CHECKLIST_ITEM_MAX_LENGTH).optional()}).strict(),
+    annotations:write,
+  }, ({id,subtaskId,done,text}) => result(async () => {
+    if (done === undefined && text === undefined) return invalid("Provide done or text");
+    return updateTask(id, {}, {subtask:{id:subtaskId,done,text}});
+  },true));
+
+  server.registerTool("list_unfinished", {
+    description:"Find unfinished tasks across 1–93 inclusive calendar days. Excludes headings. Pass nextOffset as offset to continue.",
+    inputSchema:z.object(range).strict(), annotations:read,
+  }, ({from,to,offset}) => result(() => unfinished(from,to,offset)));
+
+  server.registerTool("task_history", {
+    description:"Review task activity by inclusive local dates, newest first. Use action=completed for a recap. Tracks the latest 10,000 events since tracking began. Titles reflect current tasks. Pass nextOffset as offset to continue.",
+    inputSchema:z.object({...range,id:taskId.optional(),action:z.enum(["created","edited","completed","reopened","moved","deleted","restored"]).optional()}).strict(),
+    annotations:read,
+  }, args => result(() => history(args,timeZone)));
 
   if (process.env.MK_TODO_NOTES_MCP !== "off") {
+    server.registerTool("list_note_tasks", {
+      description:"Find tasks linked to a daily note via noteDate across days and lists. Pass nextOffset as offset to continue.",
+      inputSchema:z.object({date:noteDate,offset}).strict(), annotations:read,
+    }, ({date,offset}) => result(() => linkedTasks(date,offset)));
     registerNotes(server, () => formatDateKey(calendarToday(timeZone)));
   }
   return server;

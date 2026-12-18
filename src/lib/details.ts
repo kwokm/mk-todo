@@ -113,9 +113,14 @@ export function decodeChecklist(raw: unknown): ChecklistItem[] | undefined {
  * sees the stored envelope, a blank, or a malformed value.
  */
 export function readTodo(raw: Record<string, unknown>): Todo {
-  const { notes: storedNotes, checklist: storedChecklist, ...fields } = raw;
-  const notes = decodeNotes(storedNotes);
-  const checklist = decodeChecklist(storedChecklist);
+  // Older hashes may contain fields that are no longer part of the task API.
+  const fields: Record<string, unknown> = {};
+  for (const key of ["id", "text", "completed", "completedAt", "createdAt", "updatedAt",
+    "time", "noteDate", "priority", "focused", "destination"]) {
+    if (key in raw) fields[key] = raw[key];
+  }
+  const notes = decodeNotes(raw.notes);
+  const checklist = decodeChecklist(raw.checklist);
   return {
     ...(fields as unknown as Todo),
     ...(notes && { notes }),

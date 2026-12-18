@@ -78,7 +78,7 @@ test("create a task from a passage and undo without changing the source", async 
       updatedAt: new Date().toISOString(),
     };
     if (req.method() === "POST" && req.url().endsWith("/day/" + today)) {
-      expect(req.postDataJSON()).toEqual({ text });
+      expect(req.postDataJSON()).toEqual({ text, noteDate: today });
       created = true;
       return route.fulfill({ json: task, status: 201 });
     }

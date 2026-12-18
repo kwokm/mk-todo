@@ -1,6 +1,8 @@
 "use client";
 
-import { useId, useRef, useState, type ComponentProps } from "react";
+import { listSlug, scheduleCommand } from "@/lib/schedule";
+import { ListTargets } from "./TaskDestinations";
+import { useContext, useId, useRef, useState, type ComponentProps } from "react";
 import { Check, Target } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { priorities } from "@/lib/task-state";
@@ -114,15 +116,26 @@ export function TaskInput({ value, onValueChange, onKeyDown, completed, ...props
   const id = useId();
   const [active, setActive] = useState(-1);
   const [dismissed, setDismissed] = useState(false);
-  const open = !dismissed && !value.trimStart().startsWith("# ") && /(?:^|\s)!$/.test(value);
-  const items = completed ? priorities : choices;
+  const lists = useContext(ListTargets);
+  const token = /(?:^|\s)(!|@\S*)$/.exec(value)?.[1] ?? "";
+  const suggestions = [
+    ["Today", "@today"], ["Tomorrow", "@tomorrow"], ["In 3 days", "@+3"],
+    ["Evening", "@7pm"], ["Remove time", "@off"],
+    ...lists.map(list => [list.name, "@" + listSlug(list.name)]),
+  ];
+  const matches = suggestions.filter(([,shortcut]) => shortcut.startsWith(token.toLowerCase()) &&
+    shortcut !== token.toLowerCase()).map(([label, shortcut]) => ({ label, shortcut, level: null }));
+  const items = token === "!" ? (completed ? priorities : choices) : matches;
+  const open = !dismissed && !!token && !value.trimStart().startsWith("# ") && items.length > 0 &&
+    (token === "!" || !scheduleCommand(token, new Date(), lists));
   function update(text: string) {
     setActive(-1);
     setDismissed(false);
     onValueChange(text);
   }
   function insert(index: number) {
-    update(value.slice(0, -1) + items[index].shortcut + " ");
+    const choice = items[index];
+    if (choice) update(value.slice(0, -token.length) + choice.shortcut + " ");
   }
   return (
     <Popover open={open} onOpenChange={next => { if (!next) setDismissed(true); }}>
@@ -139,7 +152,11 @@ export function TaskInput({ value, onValueChange, onKeyDown, completed, ...props
               e.stopPropagation();
               if (e.key === "Escape") setDismissed(true);
               else if (e.key === "Enter") insert(active);
-              else setActive(e.key === "ArrowDown" ? (active + 1) % items.length : (active <= 0 ? items.length : active) - 1);
+              else {
+                const next = e.key === "ArrowDown" ? (active + 1) % items.length : (active <= 0 ? items.length : active) - 1;
+                setActive(next);
+                document.getElementById(`${id}-${next}`)?.scrollIntoView?.({ block: "nearest" });
+              }
               return;
             }
             onKeyDown?.(e);

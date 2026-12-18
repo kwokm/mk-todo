@@ -1,5 +1,7 @@
 "use client";
 
+import { useContext } from "react";
+import { ListTargets } from "@/components/TaskDestinations";
 import { useQuery, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { generateId } from "@/lib/utils";
@@ -56,7 +58,18 @@ export function optimisticTask(text: string, id = `temp-${generateId()}`): Todo 
   return { id, ...parseTitle(text), completed: false, createdAt: now, updatedAt: now };
 }
 
+type SavedTask = Todo & { destination?: string };
+
+function refreshSchedule(client: ReturnType<typeof useQueryClient>, task: SavedTask, source: string, lists: {name:string;destination:string}[]) {
+  if (task.destination && task.destination !== source) {
+    const label = lists.find(l => l.destination === task.destination)?.name ?? task.destination.slice(4);
+    toast.success("Scheduled in " + label);
+    invalidateTodos(client, sourceToQueryKey(task.destination));
+  }
+}
+
 type CreateTodoArgs = {
+  noteDate?: string;
   text: string;
   tempId?: string;
   source:
@@ -72,10 +85,11 @@ type CreateTodoContext = {
 };
 
 export function useCreateTodo() {
+  const lists = useContext(ListTargets);
   const queryClient = useQueryClient();
 
-  return useMutation<Todo, Error, CreateTodoArgs, CreateTodoContext>({
-    mutationFn: async ({ text, source }) => {
+  return useMutation<SavedTask, Error, CreateTodoArgs, CreateTodoContext>({
+    mutationFn: async ({ text, source, noteDate }) => {
       const url =
         source.type === "day"
           ? `/api/todos/day/${source.date}`
@@ -84,7 +98,7 @@ export function useCreateTodo() {
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ ...parseTitle(text, new Date(), lists), noteDate }),
       });
       if (!res.ok) throw new Error("Failed to create todo");
       return res.json();
@@ -112,11 +126,15 @@ export function useCreateTodo() {
 
       return { queryKey, snapshot, tempId, released };
     },
-    onSuccess: (todo, _vars, { queryKey, tempId }) => {
+    onSuccess: (todo, {source}, { queryKey, tempId }) => {
+      const key = source.type === "day" ? "day:" + source.date : `list:${source.tabId}:${source.listId}`;
+      refreshSchedule(queryClient, todo, key, lists);
       // An immediate Tab or Shift+Enter needs the permanent row identity.
       queryClient.setQueryData<TodosCache>(queryKey, old => old && ({
         ...old,
-        todos: old.todos.map(t => t.id === tempId ? todo : t),
+        todos: todo.destination && todo.destination !== key
+          ? old.todos.filter(t => t.id !== tempId)
+          : old.todos.map(t => t.id === tempId ? todo : t),
       }));
     },
     onError: (_err, _vars, context) => {
@@ -186,18 +204,20 @@ function optimisticUpdate(todo: Todo, changes: TaskChanges): Todo {
 }
 
 export function useUpdateTodo() {
+  const lists = useContext(ListTargets);
   const queryClient = useQueryClient();
 
-  return useMutation<Todo, Error, UpdateTodoArgs, ScopedContext>({
-    mutationFn: async ({ id, text, completed, priority, focused }) => {
+  return useMutation<SavedTask, Error, UpdateTodoArgs, ScopedContext>({
+    mutationFn: async ({ id, ...changes }) => {
       const res = await fetch(`/api/todos/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, completed, priority, focused }),
+        body: JSON.stringify(changes),
       });
       if (!res.ok) throw new Error("Failed to update todo");
       return res.json();
     },
+    onSuccess: (todo, {source}) => refreshSchedule(queryClient, todo, source, lists),
     onMutate: async ({ id, source, ...updates }) => {
       const queryKey = sourceToQueryKey(source);
       await queryClient.cancelQueries({ queryKey });

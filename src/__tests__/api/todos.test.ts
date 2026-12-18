@@ -258,7 +258,7 @@ describe("DELETE /api/todos/:id", () => {
     const data = await res.json();
     expect(data.undo).toEqual(expect.any(String));
     expect(mockRedis.eval).toHaveBeenCalledWith(
-      expect.any(String), ["day:2025-01-15", "todo:t1", `undo:${data.undo}`, "task-focus"], ["t1", "120"]
+      expect.any(String), ["day:2025-01-15", "todo:t1", `undo:${data.undo}`, "task-focus"], ["t1", "120", expect.any(String), expect.any(String)]
     );
     expect(data.success).toBe(true);
   });
@@ -280,6 +280,7 @@ describe("POST /api/todos/move", () => {
   beforeEach(() => resetMocks());
 
   it("moves a todo between sources", async () => {
+    mockRedis.eval.mockResolvedValueOnce(1);
     const req = new Request("http://localhost", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -323,9 +324,7 @@ describe("POST /api/todos/move", () => {
   });
 
   it("persists destination order when toIds is provided", async () => {
-    const pipe = createPipeline();
-    mockRedis.pipeline.mockReturnValue(pipe);
-
+    mockRedis.eval.mockResolvedValueOnce(1);
     const req = new Request("http://localhost", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -339,10 +338,17 @@ describe("POST /api/todos/move", () => {
     const res = await moveTodo(req);
     const data = await res.json();
     expect(data.success).toBe(true);
-    expect(pipe.zrem).toHaveBeenCalledWith("day:2025-01-15", "t1");
-    expect(pipe.zadd).toHaveBeenCalledWith("list:tab1:list1", { score: 0, member: "a" });
-    expect(pipe.zadd).toHaveBeenCalledWith("list:tab1:list1", { score: 1, member: "t1" });
-    expect(pipe.zadd).toHaveBeenCalledWith("list:tab1:list1", { score: 2, member: "b" });
+    expect(mockRedis.eval).toHaveBeenCalledWith(expect.any(String),
+      ["day:2025-01-15","list:tab1:list1","todo:t1"],
+      ["t1",expect.any(String),expect.any(String),JSON.stringify(["a","t1","b"])]);
+  });
+
+  it("rejects a stale move", async () => {
+    mockRedis.eval.mockResolvedValueOnce(0);
+    const req = new Request("http://localhost", {method:"POST", body:JSON.stringify({
+      todoId:"t1",fromSource:"day:2025-01-15",toSource:"day:2025-01-16"
+    })});
+    expect((await moveTodo(req)).status).toBe(409);
   });
 
   it("rejects toIds that omit the moved todo", async () => {
@@ -380,6 +386,7 @@ describe("POST /api/todos/reorder", () => {
   beforeEach(() => resetMocks());
 
   it("reorders todos in a source", async () => {
+    mockRedis.eval.mockResolvedValueOnce(1);
     const req = new Request("http://localhost", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -472,4 +479,22 @@ it("keeps a numeric title usable after extracting its priority", async () => {
     params: Promise.resolve({date:"2026-12-17"}),
   });
   expect((await res.json()).todos[0]).toMatchObject({text:"2027", priority:2});
+});
+
+it.each([{time:"25:00"}, {noteDate:"2026-02-30"}, {destination:"day:2026-02-31"}])(
+  "rejects invalid scheduling fields %o", async extra => {
+    resetMocks();
+    const res = await postDayTodo(new Request("http://localhost", {
+      method:"POST", body:JSON.stringify({text:"Plan", ...extra})
+    }), {params:Promise.resolve({date:"2026-12-17"})});
+    expect(res.status).toBe(400);
+    expect(mockRedis.eval).not.toHaveBeenCalled();
+  }
+);
+it("routes a reminder to the specified day", async () => {
+  resetMocks();
+  const res = await postDayTodo(new Request("http://localhost", {
+    method:"POST", body:JSON.stringify({text:"Plan @7pm @2026-12-18 !2"})
+  }), {params:Promise.resolve({date:"2026-12-17"})});
+  expect(await res.json()).toMatchObject({text:"Plan", time:"19:00", priority:2, destination:"day:2026-12-18"});
 });

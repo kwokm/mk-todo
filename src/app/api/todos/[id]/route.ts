@@ -20,7 +20,11 @@ export async function PATCH(
   )) {
     return NextResponse.json({ error: "Invalid completion request" }, { status: 400 });
   }
-  return updateTask(id, changes, from);
+  const source = from ?? body.source;
+  if (source !== undefined && (typeof source !== "string" || !isValidSourceKey(source))) {
+    return NextResponse.json({error:"Invalid source"}, {status:400});
+  }
+  return updateTask(id, changes, {source, preview: from !== undefined});
 }
 
 export async function DELETE(
