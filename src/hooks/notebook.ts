@@ -27,6 +27,14 @@ export async function loadNotes(signal?: AbortSignal) {
   return notes;
 }
 
+function putNote(note: DailyNote) {
+  return fetch("/api/notes", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(note),
+  });
+}
+
 // Only omit a shared prefix when it is the exact revision both writers started from.
 // With unrelated edits, "Append my draft" preserves the whole local document.
 function appendDraft(latest: DailyNote, draft: DailyNote, base: string) {
@@ -143,6 +151,40 @@ export class Notebook {
     clearTimeout(this.scheduled);
     this.scheduled = setTimeout(() => void this.flush(), 500);
   };
+  // Only offer Undo after Redis confirms the deletion. The same version check
+  // protects both directions, including a day re-created by another client.
+  async remove(note: DailyNote) {
+    const { date } = note;
+    await this.flush();
+    const saved = this.docs.get(date);
+    if (
+      this.dirty.has(date) ||
+      !saved?.version ||
+      saved.markdown !== note.markdown ||
+      saved.bookmarked !== note.bookmarked
+    )
+      throw Error("Note changed or unsaved. Check the note before deleting.");
+    await this.replaceDay({ ...emptyNote(date), version: saved.version });
+    return async () => {
+      if (this.dirty.has(date) || this.docs.get(date)?.version)
+        throw Error("This day has changed. Your new note was kept.");
+      await this.replaceDay({ ...saved, version: null });
+    };
+  }
+  private async replaceDay(note: DailyNote) {
+    const res = await putNote(note);
+    if (res.status === 409) {
+      void this.reload();
+      throw Error("This day has changed. The newer note was kept.");
+    }
+    if (!res.ok) throw Error("Could not update the note.");
+    const saved: DailyNote = await res.json();
+    this.serial++;
+    if (this.dirty.has(note.date)) return;
+    if (saved.version) this.docs.set(note.date, saved);
+    else this.docs.delete(note.date);
+    this.publish();
+  }
   async resolve(date: string, choice: "retry" | "server" | "both") {
     try {
       if (choice !== "retry") {
@@ -184,11 +226,7 @@ export class Notebook {
       if (!key) break;
       const sent = this.docs.get(key) ?? emptyNote(key);
       try {
-        const res = await fetch("/api/notes", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(sent),
-        });
+        const res = await putNote(sent);
         if (!res.ok) {
           this.issues[key] =
             res.status === 409

@@ -109,3 +109,47 @@ test("create a task from a passage and undo without changing the source", async 
     await page.getByRole("button", { name: "Notes", exact: true }).click();
   await expect(editor).toHaveText(text);
 });
+
+test("confirm a note deletion, cancel it, then undo with the bookmark intact", async ({
+  page,
+}) => {
+  const date = formatDateKey(addDays(new Date(), -1));
+  const original = {
+    ...emptyNote(date),
+    markdown: "Keep this memory",
+    version: "saved",
+    bookmarked: true,
+  };
+  let saved: DailyNote = original;
+  await page.route("**/api/notes*", (route) => {
+    if (route.request().method() === "PUT") {
+      const doc = route.request().postDataJSON();
+      if (doc.version !== saved.version)
+        return route.fulfill({ status: 409, json: { error: "conflict" } });
+      saved = doc.markdown ? { ...doc, version: "restored" } : emptyNote(date);
+      return route.fulfill({ json: saved });
+    }
+    return route.fulfill({ json: { notes: saved.markdown ? [saved] : [] } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Daily notes" });
+  const row = panel.locator('[data-note-date="' + date + '"]');
+  const remove = row.getByRole("button", { name: "Delete note" });
+  await remove.click();
+  await expect(
+    row.getByRole("button", { name: "Confirm delete" }),
+  ).toBeVisible();
+  await row.getByRole("button", { name: "Cancel delete" }).click();
+  expect(saved).toEqual(original);
+  await remove.click();
+  await row.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(row).toHaveCount(0);
+  await expect.poll(() => saved.version).toBeNull();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(row).toContainText(original.markdown);
+  await expect(
+    row.getByRole("button", { name: "Unbookmark " + date }),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(saved.version).toBe("restored");
+});

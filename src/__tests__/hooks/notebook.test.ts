@@ -66,3 +66,80 @@ it("keeps the shared text and its day bookmark when both writers append", async 
     bookmarked: true,
   });
 });
+
+it("flushes pending text before deletion, then restores its day bookmark", async () => {
+  const calls: DailyNote[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_, init) => {
+      const note = JSON.parse(init.body);
+      calls.push(note);
+      return Response.json({
+        ...note,
+        version: note.markdown ? "v" + calls.length : null,
+      });
+    }),
+  );
+  const book = new Notebook();
+  const draft = { ...a, bookmarked: true };
+  book.edit(draft);
+  const undo = await book.remove(draft);
+  expect(calls[1]).toEqual({ ...emptyNote(a.date), version: "v1" });
+  expect(book.snapshot().notes).toEqual([]);
+  await undo();
+  expect(calls[2]).toEqual(draft);
+  expect(book.snapshot().notes).toEqual([{ ...draft, version: "v3" }]);
+});
+
+it("prevents undo from overwriting a new local draft", async () => {
+  const saved = { ...a, version: "v1" };
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ notes: [saved] }))
+    .mockResolvedValueOnce(Response.json(emptyNote(a.date)));
+  vi.stubGlobal("fetch", request);
+  const book = new Notebook();
+  await book.reload();
+  const undo = await book.remove(saved);
+  book.edit({ ...a, markdown: "Later" });
+  await expect(undo()).rejects.toThrow(/changed/i);
+  expect(book.snapshot().notes[0].markdown).toBe("Later");
+  expect(request).toHaveBeenCalledTimes(2);
+  request.mockResolvedValueOnce(
+    Response.json({ ...a, markdown: "Later", version: "v2" }),
+  );
+  await book.flush();
+});
+
+it("never clears the editor after a rejected deletion", async () => {
+  const saved = { ...a, version: "v1" };
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ notes: [saved] }))
+      .mockResolvedValueOnce(new Response(null, { status: 409 })),
+  );
+  const book = new Notebook();
+  await book.reload();
+  await expect(book.remove(saved)).rejects.toThrow(/changed/i);
+  expect(book.snapshot().notes).toEqual([saved]);
+});
+
+it("requires an empty date on the server for Undo", async () => {
+  const saved = { ...a, version: "v1" },
+    newer = { ...a, markdown: "New from MCP", version: "v2" };
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ notes: [saved] }))
+    .mockResolvedValueOnce(Response.json(emptyNote(a.date)))
+    .mockResolvedValueOnce(new Response(null, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ notes: [newer] }));
+  vi.stubGlobal("fetch", request);
+  const book = new Notebook();
+  await book.reload();
+  const undo = await book.remove(saved);
+  await expect(undo()).rejects.toThrow(/changed/i);
+  expect(JSON.parse(request.mock.calls[2][1].body).version).toBeNull();
+  await vi.waitFor(() => expect(book.snapshot().notes).toEqual([newer]));
+});

@@ -19,7 +19,7 @@ A personally optimized todo list and productivity engine — built around a note
 
 Open **Notes** in the top bar for today’s writing space. Scroll up for earlier days, or use the calendar to jump to any date. Muted dots mark written days. Purple dots mark bookmarked days. A date heading brings its tasks into view. Drag the panel edge or focus it and press an arrow key to resize.
 
-Markdown renders as you type. The active line reveals its markup. Bookmark a whole day from its date row. Select a passage to format it or create a task in a day or list. The note stays intact. Checkboxes in notes are local to the document.
+Markdown renders as you type. The active line reveals its markup. Bookmark a whole day from its date row. To delete the note, choose × and confirm with the red check. Undo restores the note and its bookmark if the day is still empty. Select a passage to format it or create a task in a day or list. The note stays intact. Checkboxes in notes are local to the document.
 
 - Cmd/Ctrl+F searches the open notebook. Enter and Shift+Enter cycle through matches.
 - Cmd/Ctrl+K searches notes alongside tasks and lists.

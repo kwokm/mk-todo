@@ -13,6 +13,8 @@ import {
   ArrowUp,
   Bookmark,
   CalendarDays,
+  Check,
+  Undo2,
   Maximize2,
   Minimize2,
   Search,
@@ -76,6 +78,92 @@ function IconButton({
     />
   );
 }
+function DeleteDay({
+  note,
+  remove,
+}: {
+  note: DailyNote;
+  remove: () => Promise<void>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = setTimeout(() => setConfirming(false), 2500);
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setConfirming(false);
+        button.current?.focus();
+      }
+    };
+    const outside = (event: PointerEvent) => {
+      if (!button.current?.parentElement?.contains(event.target as Node))
+        setConfirming(false);
+    };
+    document.addEventListener("keydown", cancel);
+    document.addEventListener("pointerdown", outside);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("keydown", cancel);
+      document.removeEventListener("pointerdown", outside);
+    };
+  }, [confirming]);
+  const title =
+    (confirming ? "Confirm delete " : "Delete note for ") + note.date;
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center rounded-md",
+        confirming && "ring-1 ring-white/10",
+      )}
+    >
+      {confirming && (
+        <IconButton
+          title={"Cancel delete " + note.date}
+          className="size-11 bg-white/5 rounded-r-none text-white/70 hover:bg-white/10"
+          onClick={() => {
+            setConfirming(false);
+            button.current?.focus();
+          }}
+        >
+          <Undo2 />
+        </IconButton>
+      )}
+      <Button
+        ref={button}
+        variant="ghost"
+        size="icon"
+        title={title}
+        aria-label={title}
+        className={cn(
+          "size-11 motion-reduce:transition-none",
+          confirming
+            ? "rounded-l-none bg-red-500/15 text-red-400 hover:bg-red-500/30 dark:hover:bg-red-500/30 hover:text-red-300"
+            : "text-white/55 hover:bg-white/5 dark:hover:bg-white/5 hover:text-red-400",
+        )}
+        disabled={busy || (!note.markdown.trim() && !note.bookmarked)}
+        onClick={async () => {
+          if (!confirming) {
+            setConfirming(true);
+            return;
+          }
+          setConfirming(false);
+          setBusy(true);
+          try {
+            await remove();
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {confirming ? <Check /> : <X />}
+      </Button>
+    </div>
+  );
+}
+
 function Period({ date, previous }: { date: string; previous?: string }) {
   const day = parseISO(date),
     mon = startOfISOWeek(day);
@@ -203,11 +291,11 @@ export default function NotesPanel({
         )
         .map((n) => [n.date, n]),
     );
-    for (const d of [today, cursor?.date ?? request?.date])
+    for (const d of [today, cursor?.date])
       if (d && !map.has(d)) map.set(d, emptyNote(d));
     return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
-  }, [today, cursor, request, notes]);
-  const activeDate = current?.date ?? cursor?.date ?? request?.date ?? today;
+  }, [today, cursor, notes]);
+  const activeDate = current?.date ?? cursor?.date ?? today;
   const first = Math.max(
     0,
     Math.min(
@@ -224,6 +312,36 @@ export default function NotesPanel({
     setTerm("");
     setToolbar(null);
     setCursor(n);
+  }
+  async function removeDay(note: DailyNote) {
+    setToolbar(null);
+    try {
+      const undo = await book.remove(note);
+      setCursor((old) => (old?.date === note.date ? null : old));
+      let fired = false;
+      toast.success("Note deleted", {
+        duration: 6000,
+        action: {
+          label: "Undo",
+          onClick: async () => {
+            if (fired) return;
+            fired = true;
+            try {
+              await undo();
+              go({ date: note.date });
+            } catch (error) {
+              toast.error(
+                error instanceof Error ? error.message : "Could not undo",
+              );
+            }
+          },
+        },
+      });
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not delete note",
+      );
+    }
   }
   function openFind() {
     setDialog(null);
@@ -683,6 +801,7 @@ export default function NotesPanel({
                             className={cn(n.bookmarked && "fill-current")}
                           />
                         </IconButton>
+                        <DeleteDay note={n} remove={() => removeDay(n)} />
                       </div>
                     </div>
                     <NoteEditor
