@@ -28,3 +28,28 @@ test("cheatsheet fits the header and keeps shortcuts inside the dialog", async (
   await dialog.getByRole("button", { name: "Close cheatsheet" }).click();
   await expect(dialog).toHaveCount(0);
 });
+
+test("the header has balanced optical margins and full touch targets", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile");
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 360, 390, 430, 460]) {
+    await page.setViewportSize({ width, height: 740 });
+    const header = page.locator("header").first();
+    const {left, right, targets, fits} = await header.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el.querySelector("button")!);
+      const icons = [...el.querySelectorAll("button")].filter(b => b.offsetWidth);
+      return {
+        left: range.getBoundingClientRect().left,
+        right: innerWidth - el.querySelector("#toggle-notes svg")!.getBoundingClientRect().right,
+        targets: icons.every((b, i) => b.offsetHeight >= 44 && b.offsetWidth >= 44 &&
+          (!i || b.getBoundingClientRect().left >= icons[i-1].getBoundingClientRect().right - 1)),
+        fits: el.scrollWidth <= el.clientWidth,
+      };
+    });
+    expect(fits && targets).toBe(true);
+    expect(left).toBeGreaterThanOrEqual(width >= 360 ? 18 : 10);
+    expect(Math.abs(left - right)).toBeLessThanOrEqual(5);
+  }
+});

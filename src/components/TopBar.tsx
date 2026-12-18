@@ -46,13 +46,13 @@ export function TopBar({
   return (
     // 1fr / auto / 1fr keeps the logomark on the true center line however
     // wide the flanking controls are.
-    <header className="grid h-12 shrink-0 grid-cols-[1fr_auto] min-[460px]:grid-cols-[1fr_auto_1fr] items-center border-t border-[#9333ea] bg-[#111] min-[340px]:px-1 md:px-4">
+    <header className="grid h-12 shrink-0 grid-cols-[1fr_auto] min-[460px]:grid-cols-[1fr_auto_1fr] items-center border-t border-[#9333ea] bg-[#111] px-[clamp(0px,20vw_-_64px,8px)] md:px-4">
       <div className="flex items-center md:gap-0.5 justify-self-start">
         <Button
           variant="ghost"
           size="sm"
           onClick={onToday}
-          className="text-xs font-semibold tracking-wider text-white/70 hover:text-white h-11 px-0 min-[340px]:px-1 md:px-3"
+          className="text-xs font-semibold tracking-wider text-white/70 hover:text-white h-11 pl-3 pr-0 transition-colors min-[340px]:pr-3"
         >
           TODAY
         </Button>
