@@ -53,13 +53,12 @@ export function NotebookColumn({
   // the optimistic task. A second keystroke can arrive in that interval.
   const [opening, setOpening] = useState<Todo | null>(null);
   const todos = displayTodos(opening && !manualTodos.some(t => t.id === opening.id)
-    ? [...manualTodos, opening] : manualTodos, containerId);
+    ? [...manualTodos, opening] : manualTodos);
   // Persist immediately, but let the checkmark finish before the rows slide.
   const column = useRef<HTMLDivElement>(null);
   const move = useRef<{ positions: Map<HTMLElement, number>; delay: number } | null>(null);
   function updateTask(id: string, changes: TaskChanges) {
-    if (changes.completed !== undefined && containerId.startsWith("day:") &&
-        column.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (changes.completed !== undefined && column.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const positions = new Map<HTMLElement, number>();
       column.current.querySelectorAll<HTMLElement>("[data-todo-id]").forEach(row => {
         positions.set(row, row.getBoundingClientRect().top);

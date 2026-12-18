@@ -154,12 +154,15 @@ it("can bookmark a day using the version without replacing the Markdown",async()
  expect((await call("edit_daily_notes",{date,version:"v"})).isError).toBe(true);
 });
 
-it("lists completed day tasks last, retaining priority without focus", async () => {
+it.each(["2026-12-17", "list:home:chores"])("lists completed tasks last in %s, retaining priority without focus", async destination => {
+  if (destination.startsWith("list:")) {
+    vi.mocked(redis.get).mockResolvedValueOnce([{id:"home"}]).mockResolvedValueOnce([{id:"chores"}]);
+  }
   const done = {id:"a", text:"Done", priority:1, completed:true};
   vi.mocked(redis.zrange).mockResolvedValueOnce(["a","b"]);
   vi.mocked(redis.get).mockResolvedValueOnce("a");
   pipe.exec.mockResolvedValueOnce([done, {id:"b", text:"Open", completed:false}]);
-  const result = await call("list_tasks", {destination:"2026-12-17"});
+  const result = await call("list_tasks", {destination});
   const {todos} = JSON.parse((result.content as {text:string}[])[0].text);
   expect(todos).toMatchObject([{id:"b"}, {...done, focused:false}]);
 });

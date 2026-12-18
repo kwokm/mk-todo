@@ -126,7 +126,7 @@ export function createServer(timeZone?: string) {
   }));
 
   server.registerTool("list_tasks", {
-    description: "Read a day or list in display order with IDs, completion, priority, focus, notes and subtasks. Focus first, then priorities within each heading. Each day section ends with completed tasks, most recently checked first.",
+    description: "Read a day or list in display order with IDs, completion, priority, focus, notes and subtasks. Focus first, then priorities within each heading. Each section ends with completed tasks, most recently checked first.",
     inputSchema: z.object({ destination }).strict(), annotations: read,
   }, ({ destination }) => result(() => tasks(calendarToday(timeZone), destination)));
 

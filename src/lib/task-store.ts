@@ -44,7 +44,7 @@ export async function readTasks(source: string, req: Request) {
   for (const id of ids) pipe.hgetall(`todo:${id}`);
   const [rows, focus] = await Promise.all([pipe.exec(), redis.get<string>(FOCUS_KEY)]);
   const tasks = (rows as unknown as (Todo | null)[]).flatMap(t => t ? [withState(t, focus)] : []);
-  return new URL(req.url).searchParams.get("order") === "manual" ? tasks : displayTodos(tasks, source);
+  return new URL(req.url).searchParams.get("order") === "manual" ? tasks : displayTodos(tasks);
 }
 
 export async function createTask(source: string, req: Request) {

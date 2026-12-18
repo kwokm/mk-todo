@@ -122,7 +122,7 @@ Omitting the destination uses today in the time zone reported by `list_destinati
 
 Type `!1` (urgent), `!2` (high), `!3` (medium), `!4` (low), `!5` (lowest) or `!now` (focus) as separate words anywhere in a task. Click the target or priority number for the same choices. Select the checked level again to clear priority. Editing puts the shortcuts first. Remove them to clear. Priorities sort within headings. One focused task rises above its column until released, completed or replaced.
 
-Checking a day task moves it below open tasks in its section, most recently checked first. Hover or edit to see its saved priority. Reopening restores its priority position and leaves focus off. Named lists keep their existing order.
+In days and named lists, checked tasks move below open tasks in their section, most recently checked first. Hover or edit to see its saved priority. Reopening restores its priority position and leaves focus off.
 
 Both MCP write tools accept `priority` as 1 through 5 or null to clear and `focused` as true or false. Prefer those fields over embedding shortcuts in text. Explicit fields win. Plain title edits preserve both states. Use `completed: false` to reopen. Headings cannot be ranked or focused.
 

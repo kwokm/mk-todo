@@ -87,6 +87,16 @@ describe("CommandPalette", () => {
   afterAll(() => window.removeEventListener(FLASH_TODO_EVENT, acknowledgeFlash));
   afterEach(() => vi.unstubAllGlobals());
 
+  it("only shows priority on open named-list search results", async () => {
+    const { respond } = controlledFetch();
+    const { input } = renderPalette();
+    fireEvent.change(input, { target: { value: "Bag" } });
+    const result = { ...todo("a", "Bag", "list:home:chores", "Home / Chores"), priority: 2 };
+    await respond("Bag", [result, { ...result, id: "b", text: "Bag packed", completed: true }]);
+    expect(await screen.findAllByRole("option")).toHaveLength(2);
+    expect(screen.getAllByText("Priority")).toHaveLength(1);
+  });
+
   describe("commands", () => {
     const tabs: Tab[] = [
       { id: "t1", name: "Work" } as Tab,

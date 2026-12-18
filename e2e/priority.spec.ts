@@ -160,13 +160,14 @@ test("notes, subtask progress and priority share the title rule without moving t
 
 // Run serially against a local build with a throwaway MCP token. Never
 // displace an existing focus, including when using the main database.
-test("MCP and browser share the same global focus and priority", async ({ page }, info) => {
+function localMcp(request: APIRequestContext, baseURL?: string) {
   const token = process.env.MK_TODO_TEST_TOKEN;
-  test.skip(!token, "Needs a local authenticated MCP build");
-  const date = "2094-08-11";
-  const marker = crypto.randomUUID().slice(0, 8);
-  async function call(name: string, args: object = {}) {
-    const res = await page.request.post("http://127.0.0.1:3109/api/mcp", {
+  test.skip(!token || !baseURL, "Needs a local authenticated MCP build");
+  const endpoint = new URL("/api/mcp", baseURL);
+  expect(["127.0.0.1", "localhost", "[::1]"]).toContain(endpoint.hostname);
+  return async (name: string, args: object = {}) => {
+    const res = await request.post(endpoint.href, {
+      maxRedirects: 0,
       headers: {Authorization: `Bearer ${token}`, Accept: "application/json, text/event-stream"},
       data: {jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}},
     });
@@ -174,7 +175,13 @@ test("MCP and browser share the same global focus and priority", async ({ page }
     const { result } = await res.json();
     expect(result.isError).toBeFalsy();
     return JSON.parse(result.content[0].text);
-  }
+  };
+}
+
+test("MCP and browser share the same global focus and priority", async ({ page, baseURL }, info) => {
+  const call = localMcp(page.request, baseURL);
+  const date = "2094-08-11";
+  const marker = crypto.randomUUID().slice(0, 8);
   const options = await call("list_destinations");
   test.skip(!!options.currentFocus, "Preserve current focus");
   await page.clock.setFixedTime(new Date(`${date}T12:00:00`));
@@ -257,5 +264,50 @@ test("MCP and browser share the same global focus and priority", async ({ page }
   } finally {
     await clean(page.request,"2094-08-12",marker);
     await clean(page.request,date,marker);
+  }
+});
+
+test("named list checks move below open tasks in both the browser and MCP", async ({page, baseURL}, info) => {
+  const call = localMcp(page.request, baseURL);
+  await page.goto("/");
+  if (info.project.name === "mobile") await page.locator(".rounded-t-xl .cursor-grab").tap();
+  const column = page.locator('[data-container-id^="list:"]').first();
+  await expect(column).toBeVisible();
+  const destination = await column.getAttribute("data-container-id");
+  const marker = crypto.randomUUID().slice(0, 8);
+  const ids: string[] = [];
+  async function add(text: string, priority?: number) {
+    const task = await call("add_task", {destination, text: text + " " + marker, priority});
+    ids.push(task.id);
+    return task.id;
+  }
+  try {
+    const urgent = await add("Urgent", 1);
+    const plain = await add("Plain");
+    const older = await add("Older", 2);
+    await call("edit_task", {id:older, completed:true});
+    await page.reload();
+    if (info.project.name === "mobile") await page.locator(".rounded-t-xl .cursor-grab").tap();
+    const rows = column.locator("[data-todo-id]").filter({hasText:marker});
+    const row = column.locator(`[data-todo-id="${urgent}"]`);
+    async function checkOrder(expected: string[]) {
+      await expect.poll(() => rows.evaluateAll(nodes => nodes.map(n => n.getAttribute("data-todo-id")))).toEqual(expected);
+      const {todos} = await call("list_tasks", {destination});
+      expect(todos.map((t:{id:string}) => t.id).filter((id:string) => ids.includes(id))).toEqual(expected);
+    }
+    await checkOrder([urgent, plain, older]);
+    for (const completed of [true, false]) {
+      const saved = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(urgent));
+      await row.getByRole("button", {name:completed ? "Mark complete" : "Mark incomplete", exact:true}).click();
+      expect(await (await saved).json()).toMatchObject({completed, priority:1, focused:false});
+      if (completed) await expect(row).not.toHaveAttribute("data-priority");
+      else await expect(row).toHaveAttribute("data-priority", "1");
+      await checkOrder(completed ? [plain, urgent, older] : [urgent, plain, older]);
+    }
+  } finally {
+    for (const id of ids) {
+      const deleted = await page.request.delete(`/api/todos/${id}`, {data:{source:destination}});
+      expect(deleted.ok()).toBe(true);
+    }
   }
 });

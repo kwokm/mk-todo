@@ -49,7 +49,7 @@ it("orders all five priorities ahead of unmarked tasks and leaves !6 literal", (
   expect(parseTitle("Title !6")).toEqual({text: "Title !6"});
 });
 
-it("keeps completed day tasks below open tasks in their own section, newest check first", () => {
+it("keeps completed tasks below open tasks in their own section, newest check first", () => {
   const rows = [
     task("Old", { completed: true, priority: 1, completedAt: "2026-12-17T10:00:00Z", updatedAt: "2026-12-17T14:00:00Z" }),
     task("Open"), task("Legacy", { completed: true }),
@@ -57,9 +57,9 @@ it("keeps completed day tasks below open tasks in their own section, newest chec
     task("Urgent", { priority: 2 }), task("# Home"),
     task("Done", { completed: true, priority: 1 }), task("Later"),
   ];
-  const order = (source: string) => displayTodos(rows, source).map(t => t.id);
-  expect(order("day:2026-12-17")).toEqual(["Urgent", "Open", "Recent", "Old", "Legacy", "# Home", "Later", "Done"]);
-  expect(order("list:tab:list")).toEqual(["Old", "Urgent", "Open", "Legacy", "Recent", "# Home", "Done", "Later"]);
+  const order = () => displayTodos(rows).map(t => t.id);
+  expect(order()).toEqual(["Urgent", "Open", "Recent", "Old", "Legacy", "# Home", "Later", "Done"]);
+  expect(rows.map(t => t.id)).toEqual(["Old", "Open", "Legacy", "Recent", "Urgent", "# Home", "Done", "Later"]);
   rows[0].completed = false;
-  expect(order("day:2026-12-17").slice(0, 3)).toEqual(["Old", "Urgent", "Open"]);
+  expect(order().slice(0, 3)).toEqual(["Old", "Urgent", "Open"]);
 });

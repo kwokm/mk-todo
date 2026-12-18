@@ -40,7 +40,7 @@ function Choice({ label, shortcut, level }: typeof choices[number]) {
   );
 }
 
-export function TaskOptions({ todo, change, hidePriority }: { todo: Todo; hidePriority: boolean; change: (changes: TaskChanges) => void }) {
+export function TaskOptions({ todo, change }: { todo: Todo; change: (changes: TaskChanges) => void }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
@@ -62,15 +62,15 @@ export function TaskOptions({ todo, change, hidePriority }: { todo: Todo; hidePr
           onPointerDown={(e) => e.stopPropagation()}
           className={cn(
             "flex shrink-0 items-center justify-center rounded-sm text-white/55 hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400",
-            todo.priority && !hidePriority ? "rule-control rule-priority" : "size-11 mouse:size-5",
-            !todo.focused && (!todo.priority || hidePriority) && "mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
+            todo.priority && !todo.completed ? "rule-control rule-priority" : "size-11 mouse:size-5",
+            !todo.focused && (!todo.priority || todo.completed) && "mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
             todo.focused && "text-purple-300"
           )}
         >
           {todo.priority
-            ? <span className={cn("font-semibold tabular-nums text-[var(--priority-color)]", hidePriority && "hidden mouse:inline")}>{todo.priority}</span>
+            ? <span className={cn("font-semibold tabular-nums text-[var(--priority-color)]", todo.completed && "hidden mouse:inline")}>{todo.priority}</span>
             : null}
-          {(!todo.priority || hidePriority) && <Target className={cn("size-3.5", todo.priority && "mouse:hidden")} />}
+          {(!todo.priority || todo.completed) && <Target className={cn("size-3.5", todo.priority && "mouse:hidden")} />}
         </button>
       </PopoverTrigger>
       <PopoverContent aria-label="Priority and focus" align="end" collisionPadding={8} className={panel}

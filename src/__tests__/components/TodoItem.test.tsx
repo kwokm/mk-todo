@@ -218,10 +218,10 @@ it("lets keyboard users confirm or escape deletion without starting a drag", asy
   expect(drag).not.toHaveBeenCalled();
 });
 
-it("hides the completed day's priority rule but retains the shortcut in editing", async () => {
+it.each(["day:2026-12-17", "list:tab:chores"])("hides completed priority in %s but keeps the editing shortcut", async source => {
   const user = userEvent.setup();
   const { container } = render(<QueryClientProvider client={new QueryClient()}>
-    <TodoItem source="day:2026-12-17"
+    <TodoItem source={source}
     todo={{ ...baseTodo, completed: true, priority: 2 }} onUpdate={vi.fn()} onDelete={vi.fn()} />
   </QueryClientProvider>);
   expect(container.querySelector("[data-priority]")).toBeNull();
