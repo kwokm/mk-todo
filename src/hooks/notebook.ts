@@ -27,10 +27,34 @@ export async function loadNotes(signal?: AbortSignal) {
   return notes;
 }
 
+// Only omit a shared prefix when it is the exact revision both writers started from.
+// With unrelated edits, "Append my draft" preserves the whole local document.
+function appendDraft(latest: DailyNote, draft: DailyNote, base: string) {
+  const shared =
+    latest.markdown.startsWith(base) &&
+    draft.markdown.startsWith(base) &&
+    !draft.bookmarks.some((b) => b.from < base.length && b.to > base.length)
+      ? base.length
+      : 0;
+  const suffix = draft.markdown.slice(shared).replace(/^\n{1,2}/, "");
+  const skip = draft.markdown.length - suffix.length;
+  const prefix = latest.markdown + (suffix && latest.markdown ? "\n\n" : "");
+  const bookmarks = latest.bookmarks.slice();
+  for (const b of draft.bookmarks) {
+    const delta = b.to <= shared ? 0 : prefix.length - skip;
+    const from = b.from + delta,
+      to = b.to + delta;
+    if (!bookmarks.some((r) => r.from === from && r.to === to))
+      bookmarks.push({ from, to });
+  }
+  return { ...latest, markdown: prefix + suffix, bookmarks };
+}
+
 // Keep the editor's optimistic document separate from the last acknowledged revision.
 // A saved version must be handed to the next write, even when it was typed mid-flight.
 export class Notebook {
   private docs = new Map<string, DailyNote>();
+  private bases = new Map<string, string>();
   private dirty = new Set<string>();
   private issues: Record<string, Issue> = {};
   private listeners = new Set<() => void>();
@@ -46,10 +70,11 @@ export class Notebook {
   };
   constructor() {
     try {
-      const drafts: DailyNote[] = JSON.parse(
+      const drafts: { note: DailyNote; base: string }[] = JSON.parse(
         sessionStorage.getItem(draftsKey) ?? "[]",
       );
-      for (const d of drafts) {
+      for (const { note: d, base } of drafts) {
+        this.bases.set(d.date, base);
         this.docs.set(d.date, d);
         this.dirty.add(d.date);
       }
@@ -81,7 +106,12 @@ export class Notebook {
       if (this.dirty.size)
         sessionStorage.setItem(
           draftsKey,
-          JSON.stringify([...this.dirty].map((key) => this.docs.get(key))),
+          JSON.stringify(
+            [...this.dirty].map((key) => ({
+              note: this.docs.get(key),
+              base: this.bases.get(key),
+            })),
+          ),
         );
       else sessionStorage.removeItem(draftsKey);
     } catch {
@@ -108,6 +138,8 @@ export class Notebook {
     }
   }
   edit = (note: DailyNote) => {
+    if (!this.dirty.has(note.date))
+      this.bases.set(note.date, this.docs.get(note.date)?.markdown ?? "");
     this.docs.set(note.date, {
       ...note,
       version: this.docs.get(note.date)?.version ?? null,
@@ -128,21 +160,15 @@ export class Notebook {
         const latest: DailyNote = await res.json();
         const draft = this.docs.get(date)!;
         if (choice === "both") {
-          const prefix = latest.markdown ? latest.markdown + "\n\n" : "";
-          this.docs.set(date, {
-            ...latest,
-            markdown: prefix + draft.markdown,
-            bookmarks: [
-              ...latest.bookmarks,
-              ...draft.bookmarks.map((r) => ({
-                from: r.from + prefix.length,
-                to: r.to + prefix.length,
-              })),
-            ],
-          });
+          this.docs.set(
+            date,
+            appendDraft(latest, draft, this.bases.get(date) ?? ""),
+          );
+          this.bases.set(date, latest.markdown);
         } else {
           this.docs.set(date, latest);
           this.dirty.delete(date);
+          this.bases.delete(date);
         }
       }
       delete this.issues[date];
@@ -184,7 +210,11 @@ export class Notebook {
           if (current === sent) {
             this.docs.set(key, saved);
             this.dirty.delete(key);
-          } else this.docs.set(key, { ...current, version: saved.version });
+            this.bases.delete(key);
+          } else {
+            this.docs.set(key, { ...current, version: saved.version });
+            this.bases.set(key, saved.markdown);
+          }
         }
       } catch {
         this.issues[key] = "failed";

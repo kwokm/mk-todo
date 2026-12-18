@@ -39,3 +39,33 @@ it("keeps an unsaved draft across reloads and stops a conflict from autosaving a
   expect(restored.snapshot().notes[0].markdown).toBe("revised");
   expect(book.snapshot().errors[a.date]).toBe("conflict");
 });
+
+it("keeps the shared text and its bookmarks once when both writers append", async () => {
+  const base = { ...a, version: "first", bookmarks: [{ from: 0, to: 5 }] };
+  const remote = { ...base, version: "next", markdown: "First\n\nAgent" };
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ notes: [base] }))
+    .mockResolvedValueOnce(new Response(null, { status: 409 }))
+    .mockResolvedValueOnce(Response.json(remote))
+    .mockImplementationOnce(async (_, init) =>
+      Response.json({ ...JSON.parse(init.body), version: "last" }),
+    );
+  vi.stubGlobal("fetch", request);
+  const book = new Notebook();
+  await book.reload();
+  book.edit({
+    ...base,
+    markdown: "First\nDraft",
+    bookmarks: [...base.bookmarks, { from: 6, to: 11 }],
+  });
+  await book.flush();
+  await book.resolve(a.date, "both");
+  expect(book.snapshot().notes[0]).toMatchObject({
+    markdown: "First\n\nAgent\n\nDraft",
+    bookmarks: [
+      { from: 0, to: 5 },
+      { from: 14, to: 19 },
+    ],
+  });
+});
