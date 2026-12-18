@@ -49,7 +49,7 @@ function Guide() {
       </Section>
 
       <Section title="Priority & focus">
-        <p className="mb-2">Type <span className="text-white">!</span> as a separate word anywhere in a title to see options. Try <span className="text-white">Book flights <span className={priorityColors[2]}>!2</span></span>.</p>
+        <p className="mb-2">Type <span className="text-white">!</span> for options, as in <span className="text-white">Book flights <span className={priorityColors[2]}>!2</span></span>. Select the checked priority again to clear it.</p>
         <div className="flex min-h-8 items-center justify-between">
           Pin one task to the top of its column
           <span className="text-purple-300">!now</span>

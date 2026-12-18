@@ -45,8 +45,19 @@ test("inline shortcuts, priority choices, canonical editing and clearing", async
     const cleared = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(task.id));
     await page.getByRole("button",{name:"No priority"}).click();
     expect((await (await cleared).json()).priority).toBeNull();
+    const savedRow = column.locator(`[data-todo-id="${task.id}"]`);
+    const trigger = savedRow.getByRole("button", { name: /Priority and focus/ });
+    for (const checked of [false, true]) {
+      await trigger.click();
+      const medium = page.getByRole("button", { name: /Medium/, pressed: checked });
+      const updated = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(task.id));
+      if (info.project.name === "mobile") await medium.tap();
+      else await medium.click();
+      expect((await (await updated).json()).priority).toBe(checked ? null : 3);
+    }
     await page.reload();
     await expect(rows.first()).toContainText(`Later ${marker}`);
+    await expect(trigger).toHaveAccessibleName("Priority and focus");
   } finally {
     await clean(page.request,date,marker);
   }

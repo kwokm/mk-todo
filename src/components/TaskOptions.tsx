@@ -73,7 +73,7 @@ export function TaskOptions({ todo, change }: { todo: Todo; change: (changes: Ta
         <div className="my-1 border-t border-white/10" />
         {priorities.map(p => (
           <button key={p.level} type="button" aria-pressed={todo.priority === p.level}
-            className={option} onClick={() => choose({priority: p.level})}>
+            className={option} onClick={() => choose({ priority: todo.priority === p.level ? null : p.level })}>
             <Check className={cn("size-4", todo.priority !== p.level && "invisible")} />
             <Choice {...p} />
           </button>

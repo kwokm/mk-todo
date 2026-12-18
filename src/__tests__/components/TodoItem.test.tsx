@@ -12,6 +12,19 @@ const baseTodo: Todo = {
 };
 
 describe("TodoItem", () => {
+  it("clears a checked priority and switches to a different level without changing focus", async () => {
+    const user = userEvent.setup();
+    const onUpdate = vi.fn();
+    render(<TodoItem todo={{ ...baseTodo, priority: 3, focused: true }} onUpdate={onUpdate} onDelete={vi.fn()} />);
+    const trigger = screen.getByRole("button", { name: /Priority and focus/ });
+    await user.click(trigger);
+    await user.click(screen.getByRole("button", { name: /Medium/, pressed: true }));
+    expect(onUpdate).toHaveBeenLastCalledWith("t1", { priority: null });
+    await user.click(trigger);
+    await user.click(screen.getByRole("button", { name: /High/, pressed: false }));
+    expect(onUpdate).toHaveBeenLastCalledWith("t1", { priority: 2 });
+  });
+
   it("renders todo text", () => {
     render(<TodoItem todo={baseTodo} onUpdate={vi.fn()} onDelete={vi.fn()} />);
     expect(screen.getByText("Buy groceries")).toBeInTheDocument();
