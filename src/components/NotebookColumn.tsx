@@ -239,7 +239,7 @@ export function NotebookColumn({
               key={isActive ? "draft" : `empty-${i}`}
               className={cn(
                 "h-8 px-1 transition-colors duration-150",
-                isActive ? "border-l-2 border-[#9333ea] bg-white/[0.02]" : "empty-line"
+                isActive ? "border-l-2 border-primary bg-white/[0.02]" : "empty-line"
               )}
               onMouseDown={isActive ? undefined : keepInputFocused}
               onClick={() => handleLineClick(lineIndex)}

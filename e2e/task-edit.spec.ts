@@ -13,6 +13,11 @@ test("first click puts the caret after get, including with hidden markers", asyn
       await page.goto("/");
       const row = page.locator(`[data-todo-id="${id}"]`);
       const title = row.locator("span.cursor-text");
+      const column = page.locator(`[data-container-id="day:${day}"]`);
+      await column.locator(".empty-line").first().click();
+      const draft = column.getByLabel("New task");
+      const marker = await draft.evaluate(input => getComputedStyle(input.parentElement!).borderLeft);
+      await draft.press("Escape");
       await title.scrollIntoViewIfNeeded();
       await page.evaluate(() => document.fonts.ready);
       const { x, y } = await title.evaluate(el => {
@@ -27,6 +32,9 @@ test("first click puts the caret after get, including with hidden markers", asyn
       else await page.mouse.click(x, y);
       const input = row.getByLabel("Edit task");
       await expect(input).toBeFocused();
+      await expect(input).toHaveCSS("border-left", marker);
+      await expect(input).toHaveCSS("border-right-width", "0px");
+      await expect(input).toHaveCSS("box-shadow", "none");
       expect(await input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([offset, offset]);
       await page.keyboard.insertText(" more");
       await expect(input).toHaveValue(text.replace("get", "get more"));

@@ -251,7 +251,8 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           row grows with it; controls stay centred on the first line. */}
       <div className={cn(
         "group flex min-h-8 items-start gap-x-1 overflow-hidden px-1 transition-colors duration-150 @max-[300px]:pointer-coarse:flex-wrap",
-        todo.focused ? "bg-purple-500/15 shadow-[inset_3px_0_0_#c084fc]" : "hover:bg-[#111]"
+        editing ? "bg-white/[0.02]" :
+          todo.focused ? "bg-purple-500/15 shadow-[inset_3px_0_0_#c084fc]" : "hover:bg-[#111]"
       )}>
         <button
           type="button"
@@ -288,7 +289,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             onValueChange={setEditText}
             onKeyDown={handleKeyDown}
             onBlur={moving ? undefined : saveEdit}
-            className="min-w-0 flex-1 bg-transparent px-1 py-2.5 mouse:py-1 text-[15px] leading-6 text-white/90 outline-none focus-visible:ring-1 focus-visible:ring-purple-400"
+            className="min-w-0 flex-1 border-l-2 border-primary bg-transparent pl-0.5 pr-1 py-2.5 mouse:py-1 text-[15px] leading-6 text-white/90 outline-none"
           />
         ) : isHeader ? (
           <span
