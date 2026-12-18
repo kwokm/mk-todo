@@ -4,7 +4,9 @@ import { TopBar } from "@/components/TopBar";
 
 describe("TopBar", () => {
   const defaultProps = {
-    currentStartDate: new Date(2025, 0, 15),
+    visibleDays: 3 as const,
+    onViewChange: vi.fn(),
+    selectedDate: new Date(2025, 0, 15),
     onNavigate: vi.fn(),
     onToday: vi.fn(),
     onDateSelect: vi.fn(),

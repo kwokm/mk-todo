@@ -1,12 +1,14 @@
 # MK-TODO
 
-A personally optimized todo list and productivity engine — built around a notebook-style UI with a weekly calendar view and tabbed lists.
+A personally optimized todo list and productivity engine — built around a notebook-style UI with a multi-day calendar view and tabbed lists.
 
 ## Features
 
 ### Calendar View
 - Multi-day column layout with a notebook-lined aesthetic — each day is a writable page
-- Responsive column count: 5 days on desktop, 3 on tablet, 1 on mobile
+- By default, the calendar shows yesterday, today and tomorrow. The three-day view keeps the selected date in the center.
+- Use **3 days** or **5 days** in the top bar when the calendar is at least 1,024 px wide. The five-day view starts with the selected date. Your browser remembers your choice.
+- Mobile shows one day without the switch. Narrowing the calendar with Notes temporarily reduces the number of days shown.
 - Navigate by day or week with slide transitions and swipe-to-navigate on mobile
 - Today's column is highlighted with a purple accent
 

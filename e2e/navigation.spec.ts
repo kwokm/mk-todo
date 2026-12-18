@@ -1,13 +1,21 @@
 import { test, expect } from "@playwright/test";
+import { addDays, formatDateKey } from "../src/lib/utils";
 
 test.describe("Navigation", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
   });
 
-  test("loads the app with MK-TODO branding", async ({ page }) => {
-    await expect(page.getByText("MK-")).toBeVisible();
-    await expect(page.getByText("TODO")).toBeVisible();
+  test("centers MK-TODO when the header has room for it", async ({ page }) => {
+    const logo = page.locator("header").getByText("MK-").locator("..");
+    const width = page.viewportSize()!.width;
+    if (width < 460) {
+      await expect(logo).toBeHidden();
+      return;
+    }
+    await expect(logo).toHaveText("MK-TODO*");
+    const box = (await logo.boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThanOrEqual(1);
   });
 
   test("has a TODAY button", async ({ page }) => {
@@ -19,26 +27,25 @@ test.describe("Navigation", () => {
     await expect(page.getByRole("button", { name: "Next day" })).toBeVisible();
   });
 
-  test("navigates forward with next day button", async ({ page }) => {
-    // Get current day text (day headings are text-2xl; list names
-    // also use .font-heading and must not be picked up by first()).
-    const firstDay = page.locator(".font-heading.text-2xl").first();
-    const initialText = await firstDay.textContent();
-    
+  test("navigates forward with next day button", async ({ page }, info) => {
+    const days = page.locator('[data-container-id^="day:"]');
+    const mobile = info.project.name === "mobile";
+    const today = new Date();
+    await expect(days).toHaveCount(mobile ? 1 : 3);
     await page.getByRole("button", { name: "Next day" }).click();
-    // Poll past the slide animation; a fixed wait loses under load.
-    await expect(firstDay).not.toHaveText(initialText ?? "");
+    await expect(days.first()).toHaveAttribute("data-container-id",
+      `day:${formatDateKey(addDays(today, mobile ? 1 : 0))}`);
   });
 
   test("has a date picker button", async ({ page }) => {
     await expect(page.getByRole("button", { name: "Pick a date" })).toBeVisible();
   });
 
-  test("touch layouts get 44px TopBar targets around a centred logomark", async ({
-    page,
-  }, testInfo) => {
-    test.skip(testInfo.project.name === "desktop", "Touch layouts only");
+  test("top bar controls have 44px targets", async ({ page }) => {
     const header = page.locator("header");
+    if (page.viewportSize()!.width >= 1024) {
+      await expect(header.getByRole("group", { name: "Calendar view" })).toBeVisible();
+    }
     for (const button of await header.getByRole("button").all()) {
       if (!(await button.isVisible())) continue;
       const box = (await button.boundingBox())!;
@@ -47,9 +54,6 @@ test.describe("Navigation", () => {
       expect(box.width, name).toBeGreaterThanOrEqual(44);
       expect(box.height, name).toBeGreaterThanOrEqual(44);
     }
-    const logo = (await header.getByText("MK-").locator("..").boundingBox())!;
-    const width = page.viewportSize()!.width;
-    expect(Math.abs(logo.x + logo.width / 2 - width / 2)).toBeLessThanOrEqual(1);
   });
 
   test("opens calendar popover on date picker click", async ({ page }) => {

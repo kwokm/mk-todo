@@ -20,13 +20,15 @@ import {
   useUpdateTab,
   useDeleteTab,
 } from "@/hooks/useTabs";
+import { useCalendarView } from "@/hooks/useCalendarView";
 import { useViewport } from "@/hooks/useViewport";
 
 const NotesPanel = dynamic(() => import("@/components/notes/NotesPanel"), { ssr: false });
 
 export default function Home() {
   const viewport = useViewport();
-  const [currentStartDate, setCurrentStartDate] = useState(() => new Date());
+  const { workspace, visibleDays, changeView } = useCalendarView(viewport);
+  const [selectedDate, setSelectedDate] = useState(() => new Date());
   const { data: tabs = [] } = useTabs();
   const [activeTabId, setActiveTabId] = useState("");
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -62,7 +64,7 @@ export default function Home() {
   useEffect(() => {
     function handleSwipe(e: Event) {
       const { days } = (e as CustomEvent).detail;
-      setCurrentStartDate((prev) => addDays(prev, days));
+      setSelectedDate((prev) => addDays(prev, days));
     }
     window.addEventListener("calendar-swipe", handleSwipe);
     return () => window.removeEventListener("calendar-swipe", handleSwipe);
@@ -83,24 +85,26 @@ export default function Home() {
       <GlobalShortcuts
         onToggleNotes={toggleNotes}
         onOpenPalette={() => setPaletteOpen(true)}
-        onToday={() => setCurrentStartDate(new Date())}
+        onToday={() => setSelectedDate(new Date())}
       />
       <CommandPalette
         open={paletteOpen}
         onNotes={openNotes}
         onClose={() => setPaletteOpen(false)}
         tabs={tabs}
-        onToday={() => setCurrentStartDate(new Date())}
-        onNavigateDay={(date) => setCurrentStartDate(date)}
+        onToday={() => setSelectedDate(new Date())}
+        onNavigateDay={(date) => setSelectedDate(date)}
         onShowTab={showTab}
       />
       <TopBar
-        currentStartDate={currentStartDate}
+        selectedDate={selectedDate}
+        visibleDays={visibleDays}
+        onViewChange={changeView}
         onNavigate={(days) =>
-          setCurrentStartDate((prev) => addDays(prev, days))
+          setSelectedDate((prev) => addDays(prev, days))
         }
-        onToday={() => setCurrentStartDate(new Date())}
-        onDateSelect={(date) => setCurrentStartDate(date)}
+        onToday={() => setSelectedDate(new Date())}
+        onDateSelect={(date) => setSelectedDate(date)}
         notesOpen={!!notes}
         onNotes={toggleNotes}
         onSearch={() => setPaletteOpen(true)}
@@ -109,7 +113,7 @@ export default function Home() {
       {/* One layout tree, one drag context. viewport is null until the
           first client measurement, so nothing renders twice or guesses. */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <div className="flex min-w-0 flex-1 flex-col @container"
+        <div ref={workspace} className="flex min-w-0 flex-1 flex-col @container"
           inert={!!notes && (expanded || viewport === "mobile")}>
       <TodoDndProvider>
         {viewport === "mobile" ? (
@@ -119,7 +123,7 @@ export default function Home() {
               style={{ paddingBottom: sheetInset(sheetSnap) }}
             >
               <div className="min-h-0 min-w-0 flex-1">
-                <CalendarView startDate={currentStartDate} />
+                <CalendarView selectedDate={selectedDate} visibleDays={visibleDays} />
               </div>
             </div>
 
@@ -145,7 +149,7 @@ export default function Home() {
         ) : viewport ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-[11] bg-[#111]">
-              <CalendarView startDate={currentStartDate} />
+              <CalendarView selectedDate={selectedDate} visibleDays={visibleDays} />
             </div>
 
             <TabBar
@@ -177,7 +181,7 @@ export default function Home() {
             show={(source) => {
               if (viewport === "mobile") closeNotes();
               setExpanded(false);
-              if (source.type === "day") setCurrentStartDate(parseISO(source.date));
+              if (source.type === "day") setSelectedDate(parseISO(source.date));
               else showTab(source.tabId, source.listId);
             }}
           />

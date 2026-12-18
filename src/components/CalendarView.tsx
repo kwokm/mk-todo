@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { addDays, formatDateKey } from "@/lib/utils";
 import { DayColumn } from "@/components/DayColumn";
-import { useViewport } from "@/hooks/useViewport";
+import type { VisibleDays } from "@/hooks/useCalendarView";
 import {
   useDayTodos,
   useCreateTodo,
@@ -62,26 +62,14 @@ function DayColumnContainer({ date }: { date: Date }) {
 type SlidePhase = "" | "out-left" | "out-right" | "in-left" | "in-right";
 
 interface CalendarViewProps {
-  startDate: Date;
+  selectedDate: Date;
+  visibleDays: VisibleDays;
 }
 
-export function CalendarView({ startDate }: CalendarViewProps) {
-  const viewport = useViewport();
-  const calendar = useRef<HTMLDivElement>(null);
-  const [columns, setColumns] = useState<number>();
-  useEffect(() => {
-    if (!calendar.current || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => {
-      const width = entry.target.clientWidth;
-      setColumns(width >= 1024 ? 5 : width >= 768 ? 3 : width >= 500 ? 2 : 1);
-    });
-    observer.observe(calendar.current);
-    return () => observer.disconnect();
-  }, []);
-  const visibleDays = viewport === "mobile" ? 1 : columns ?? (viewport === "tablet" ? 3 : 5);
-  const [renderedDate, setRenderedDate] = useState(startDate);
+export function CalendarView({ selectedDate, visibleDays }: CalendarViewProps) {
+  const [renderedDate, setRenderedDate] = useState(selectedDate);
   const [slidePhase, setSlidePhase] = useState<SlidePhase>("");
-  const prevDateRef = useRef(startDate);
+  const prevDateRef = useRef(selectedDate);
 
   // Where the swipe began; null while no swipe is under way. A row control
   // keeps its touchstart to itself, so its gesture never starts one here.
@@ -91,11 +79,11 @@ export function CalendarView({ startDate }: CalendarViewProps) {
 
   useEffect(() => {
     const prevKey = formatDateKey(prevDateRef.current);
-    const newKey = formatDateKey(startDate);
+    const newKey = formatDateKey(selectedDate);
     if (prevKey === newKey) return;
 
-    const goingForward = startDate.getTime() > prevDateRef.current.getTime();
-    prevDateRef.current = startDate;
+    const goingForward = selectedDate.getTime() > prevDateRef.current.getTime();
+    prevDateRef.current = selectedDate;
 
     // All phase transitions run from timers so the effect never sets state
     // synchronously (which would cascade a re-render before paint).
@@ -104,7 +92,7 @@ export function CalendarView({ startDate }: CalendarViewProps) {
     }, 0);
 
     const t1 = setTimeout(() => {
-      setRenderedDate(startDate);
+      setRenderedDate(selectedDate);
       setSlidePhase(goingForward ? "in-right" : "in-left");
     }, 150);
 
@@ -117,10 +105,12 @@ export function CalendarView({ startDate }: CalendarViewProps) {
       clearTimeout(t1);
       clearTimeout(t2);
     };
-  }, [startDate]);
+  }, [selectedDate]);
 
+  // Only the three-day grid centers the selection. The legacy view starts there.
+  const firstOffset = visibleDays === 3 ? -1 : 0;
   const dates = Array.from({ length: visibleDays }, (_, i) =>
-    addDays(renderedDate, i)
+    addDays(renderedDate, firstOffset + i)
   );
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
@@ -186,7 +176,6 @@ export function CalendarView({ startDate }: CalendarViewProps) {
 
   return (
     <div
-      ref={calendar}
       className="h-full overflow-hidden px-2"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}

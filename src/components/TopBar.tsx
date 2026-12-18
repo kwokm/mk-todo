@@ -5,6 +5,7 @@ import { Cheatsheet } from "./Cheatsheet";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
+import type { CalendarViewSize, VisibleDays } from "@/hooks/useCalendarView";
 import { cn } from "@/lib/utils";
 import {
   CalendarDays,
@@ -19,7 +20,9 @@ import {
 const iconButton = "text-white/50 hover:text-white size-11";
 
 interface TopBarProps {
-  currentStartDate: Date;
+  selectedDate: Date;
+  visibleDays: VisibleDays;
+  onViewChange?: (days: CalendarViewSize) => void;
   onNavigate: (days: number) => void;
   onToday: () => void;
   onDateSelect: (date: Date) => void;
@@ -29,7 +32,9 @@ interface TopBarProps {
 }
 
 export function TopBar({
-  currentStartDate,
+  selectedDate,
+  visibleDays,
+  onViewChange,
   onNavigate,
   onToday,
   onDateSelect,
@@ -65,14 +70,14 @@ export function TopBar({
           <PopoverContent align="start" className="w-auto p-0">
             <Calendar
               mode="single"
-              selected={currentStartDate}
+              selected={selectedDate}
               onSelect={(date) => {
                 if (date) {
                   onDateSelect(date);
                   setCalendarOpen(false);
                 }
               }}
-              defaultMonth={currentStartDate}
+              defaultMonth={selectedDate}
               classNames={{
                 today: "bg-[#9333ea]/20 text-[#9333ea] rounded-md",
               }}
@@ -80,6 +85,31 @@ export function TopBar({
           </PopoverContent>
         </Popover>
         <Cheatsheet />
+        {onViewChange && (
+          <div
+            role="group"
+            aria-label="Calendar view"
+            className="ml-2 flex h-8 items-center rounded-md bg-white/5 px-0.5"
+          >
+            {([3, 5] as const).map(days => (
+              <Button
+                key={days}
+                variant="ghost"
+                size="sm"
+                aria-pressed={visibleDays === days}
+                onClick={() => onViewChange(days)}
+                className="h-11 px-0 text-xs text-white/60 hover:bg-transparent hover:text-white focus-visible:ring-purple-400 dark:hover:bg-transparent"
+              >
+                <span className={cn(
+                  "rounded-sm px-3 py-1.5",
+                  visibleDays === days && "bg-purple-400/15 text-purple-200"
+                )}>
+                  {days} days
+                </span>
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
 
       <span className="hidden whitespace-nowrap text-sm font-bold uppercase tracking-wider min-[460px]:inline">

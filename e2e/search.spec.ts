@@ -103,17 +103,17 @@ test.describe("Palette commands", () => {
     await expect(commands.first()).toHaveAttribute("aria-selected", "true");
   });
 
-  test("Today returns the calendar to today", async ({ page }) => {
+  test("Today returns the calendar to today", async ({ page }, info) => {
     // Each column shows its heading once its own todos load, so the first
     // heading on screen can briefly belong to a later, faster day.
     const today = new Date()
       .toLocaleDateString("en-US", { weekday: "long" })
       .toUpperCase();
     await page.goto("/");
-    const firstDay = page.locator(".font-heading.text-2xl").first();
-    await expect(firstDay).toHaveText(today);
+    const selectedDay = page.locator(".font-heading.text-2xl").nth(info.project.name === "mobile" ? 0 : 1);
+    await expect(selectedDay).toHaveText(today);
     await page.getByRole("button", { name: "Next day" }).click();
-    await expect(firstDay).not.toHaveText(today);
+    await expect(selectedDay).not.toHaveText(today);
 
     const input = await openPalette(page);
     await input.fill("today");
@@ -122,7 +122,7 @@ test.describe("Palette commands", () => {
       "true"
     );
     await input.press("Enter");
-    await expect(firstDay).toHaveText(today);
+    await expect(selectedDay).toHaveText(today);
   });
 
   test("a tab command switches tab and opens the collapsed sheet", async ({
@@ -154,8 +154,13 @@ test.describe("Palette commands", () => {
 
   test("New todo opens a line on today and keeps focus there", async ({ page }) => {
     await page.goto("/");
-    // Today out of view, so the command has to navigate back first.
-    await page.getByRole("button", { name: "Next day" }).click();
+    const today = page.locator('.font-heading.text-\\[\\#9333ea\\]');
+    await expect(today).toBeVisible();
+    // Move far enough that today is outside the centered grid.
+    for (let i = 0; i < 2; i++) {
+      await page.getByRole("button", { name: "Next day" }).click();
+    }
+    await expect(today).toHaveCount(0);
     const input = await openPalette(page);
     await input.fill("new");
     await input.press("Enter");

@@ -1,26 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 
-/**
- * Drag-and-drop against real columns. Test todos are seeded via the API on
- * future days (today+1 / today+2, empty in normal use), tagged with a
- * unique marker, and deleted afterwards — the suite never touches other
- * todos.
- */
-
-function dateKey(offsetDays: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-// Each test gets its own day(s): fullyParallel workers sharing a day would
-// contaminate each other via full-list reorder writes.
-const DAY_A = dateKey(1);
-const DAY_B = dateKey(2);
-const DAY_C = dateKey(3);
+// Use real columns well away from the user's working days, where existing
+// tasks could put the test row below the scroll area. Each test writes to
+// separate dates so full-list reorders cannot interfere with a drag.
+const DAY_A = "2097-10-06";
+const DAY_B = "2097-10-07";
+const DAY_C = "2097-10-09";
 
 async function seedTodo(page: Page, day: string, text: string): Promise<string> {
   const res = await page.request.post(`/api/todos/day/${day}`, {
@@ -56,6 +41,7 @@ async function dragRowTo(page: Page, todoId: string, containerId: string) {
     .filter({ visible: true })
     .first();
 
+  await expect(row).toBeInViewport();
   const from = await row.boundingBox();
   const to = await target.boundingBox();
   if (!from || !to) throw new Error("drag endpoints not visible");
@@ -69,8 +55,9 @@ async function dragRowTo(page: Page, todoId: string, containerId: string) {
 }
 
 test.describe("Todo drag and drop", () => {
-  test.beforeEach(() => {
+  test.beforeEach(async ({ page }) => {
     test.skip(test.info().project.name !== "desktop", "Mouse-drag flows are desktop-only");
+    await page.clock.setFixedTime(new Date(`${DAY_A}T12:00:00`));
   });
 
   test("dragging a todo to another day moves it", async ({ page }) => {
@@ -99,6 +86,7 @@ test.describe("Todo drag and drop", () => {
 
     try {
       await page.goto("/");
+      await page.getByRole("button", { name: "5 days" }).click();
       const firstRow = page
         .locator(`[data-todo-id="${first}"]`)
         .filter({ visible: true })

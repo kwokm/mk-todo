@@ -82,7 +82,7 @@ New todos are given a temporary `temp-{timestamp}` ID until the server responds.
 
 ```
 page.tsx
-├── CalendarView          — 1 / 3 / 5 day columns (viewport-dependent), swipe navigation
+├── CalendarView          — 1 / 2 / 3 / 5 day columns (useCalendarView), swipe navigation
 │   └── DayColumn
 │       └── NotebookColumn  — dnd-kit DndContext, notebook-lined background, click-to-create
 │           └── SortableTodoItem → TodoItem
@@ -103,7 +103,7 @@ dnd-kit is configured with `MouseSensor` (5 px threshold), `TouchSensor` (200 ms
 
 ### Responsive breakpoints
 
-Hard-coded thresholds: mobile < 768 px, tablet 768–1023 px, desktop ≥ 1024 px. Column counts: 1 / 3 / 5 days. These drive layout switches in `page.tsx` and column visibility logic in `CalendarView`.
+Hard-coded thresholds: mobile < 768 px, tablet 768–1023 px, desktop ≥ 1024 px. Mobile shows one day. `useCalendarView` measures the workspace beside Notes and fits 1 / 2 / 3 / 5 days at 0 / 500 / 768 / 1024 px. At 1024 px and above the top bar offers a browser-local choice of three days (default, selected date centered) or five (selected date first).
 
 ### Git hooks
 

@@ -1,20 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
-/**
- * The fill below a column's fixed lines on tall viewports. Runs in today+4,
- * a day no other spec writes to, and deletes only the todos it created.
- */
-
-function dateKey(offsetDays: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-const DAY = dateKey(4);
+// Keep the fill clear of real tasks and exercise the fifth column.
+const DAY = "2097-10-10";
 const LINE = 32;
 
 // Short enough to stay on one 32px line in a 1440px-wide day column.
@@ -42,8 +29,10 @@ test.describe("Notebook fill", () => {
   test.beforeEach(async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "Fill only shows on tall desktop columns");
     await page.setViewportSize({ width: 1440, height: 1400 });
+    await page.clock.setFixedTime(new Date("2097-10-06T12:00:00"));
     await page.goto("/");
-    await page.waitForSelector(".font-heading");
+    await page.getByRole("button", { name: "5 days" }).click();
+    await expect(fill(page)).toBeVisible();
   });
 
   function fill(page: Page) {
