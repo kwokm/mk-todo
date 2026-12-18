@@ -312,12 +312,37 @@
   }
 }
 
-[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] {
-  min-width: 44px;
-  min-height: 44px;
-}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"]:has([data-action]) {
+  padding-block: 4px;
+  padding-inline-end: 12px;
 
-[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button]:focus-visible {
-  outline: 2px solid #c084fc;
-  outline-offset: 2px;
+  [data-action] {
+    position: relative;
+    min-width: 44px;
+    height: 44px;
+    padding-inline: 12px;
+    justify-content: center;
+    font-size: inherit;
+    color: inherit;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  /* Paint a smaller button inside the full touch target. */
+  [data-action]::before {
+    content: "";
+    position: absolute;
+    inset: 8px 0;
+    border-radius: 6px;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+
+  [data-action]:is(:hover, :active)::before {
+    background: color-mix(in srgb, currentColor 22%, transparent);
+  }
+
+  [data-action]:focus-visible::before {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
 }

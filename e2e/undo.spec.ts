@@ -87,6 +87,15 @@ test("Undo after confirming a task deletion works with the keyboard", async ({ p
     await expect(row).toHaveCount(0);
     const button = page.getByRole("button", { name: "Undo", exact: true });
     await expect(button).toBeVisible();
+    // Keep the single-line toast compact without shrinking the tap target.
+    const size = await button.evaluate((el: HTMLButtonElement) => ({
+      width: el.offsetWidth,
+      height: el.offsetHeight,
+      toastHeight: el.closest<HTMLElement>("[data-sonner-toast]")!.offsetHeight,
+    }));
+    expect(size.width).toBeGreaterThanOrEqual(44);
+    expect(size.height).toBeGreaterThanOrEqual(44);
+    expect(size.toastHeight).toBeLessThanOrEqual(60);
     await button.focus();
     await expect(button).toBeFocused();
     const response = page.waitForResponse((r) => r.url().endsWith("/api/todos/undo"));
