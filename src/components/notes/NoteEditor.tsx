@@ -4,7 +4,6 @@ import { EditorView, keymap } from "@codemirror/view";
 import {
   Annotation,
   Transaction,
-  EditorState,
   StateField,
   StateEffect,
 } from "@codemirror/state";
