@@ -124,6 +124,7 @@ export default function Home() {
           <>
             <div
               className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#111] transition-[padding] duration-300 ease-out-expo motion-reduce:transition-none"
+              data-mobile-calendar=""
               style={{ paddingBottom: sheetInset(sheetSnap) }}
             >
               <div className="min-h-0 min-w-0 flex-1">

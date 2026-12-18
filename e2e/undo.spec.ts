@@ -78,14 +78,17 @@ test("a stale sweep skips completed tasks and Undo respects later edits and move
   }
 });
 
-test("Undo after confirming a task deletion works with the keyboard", async ({ page }) => {
+test("Undo after confirming a task deletion works with the keyboard", async ({ page }, info) => {
   const id = await create(page.request, today);
   try {
     await page.goto("/");
     const row = page.locator(`[data-todo-id="${id}"]`);
-    await revealActions(row.locator(".task-line"));
-    await row.getByRole("button", { name: "Delete todo" }).click();
-    await row.getByRole("button", { name: "Confirm delete" }).click();
+    const mobile = info.project.name === "mobile";
+    if (mobile) await row.getByText(/^e2e-undo-/).tap();
+    else await revealActions(row.locator(".task-line"));
+    const actions = mobile ? page.getByRole("toolbar") : row;
+    await actions.getByRole("button", { name: "Delete todo" }).click();
+    await actions.getByRole("button", { name: "Confirm delete" }).click();
     await expect(row).toHaveCount(0);
     const button = page.getByRole("button", { name: "Undo", exact: true });
     await expect(button).toBeVisible();

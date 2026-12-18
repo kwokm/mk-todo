@@ -6,7 +6,7 @@ import { OutlineContext, type Destination } from "@/hooks/useOutline";
 import { DetailsGlyph, DetailsIndicator, DetailsPanel } from "./TodoDetails";
 import { hasDetails } from "@/lib/details";
 import { contain } from "./MenuScrim";
-import { priorityColors, TaskInput, TaskOptions } from "./TaskOptions";
+import { priorityColors, TaskInput, TaskOptions, type TaskField } from "./TaskOptions";
 import { titleChanges } from "@/lib/task-state";
 import { cn } from "@/lib/utils";
 import { renderMarkdown } from "@/lib/markdown";
@@ -15,6 +15,7 @@ import { Check, X, Undo2, StickyNote } from "lucide-react";
 import { ListTargets, OpenDailyNote } from "./TaskDestinations";
 import { ScheduleIndicator } from "./ScheduleIndicator";
 import { NotebookPen } from "lucide-react";
+import { MobileNotebook, MobileTaskToolbar, movingToToolbar } from "./MobileTaskToolbar";
 import { RowActions } from "./RowActions";
 import { MoveToMenu } from "@/components/MoveToMenu";
 import { FLASH_TODO_EVENT, type FlashTodoDetail } from "@/lib/flash";
@@ -32,7 +33,8 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   const [justCompleted, setJustCompleted] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [flashing, setFlashing] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const mobile = useContext(MobileNotebook);
+  const inputRef = useRef<TaskField>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   const deleteRef = useRef<HTMLButtonElement>(null);
@@ -85,7 +87,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   useLayoutEffect(() => {
     if (!detailsOpen && restoreToggle.current) {
       restoreToggle.current = false;
-      detailsToggle.current?.focus();
+      (detailsToggle.current ?? noteToggle.current)?.focus();
     }
   }, [detailsOpen]);
 
@@ -184,8 +186,8 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     setEditing(true);
   }
 
-  function saveEdit() {
-    const changes = titleChanges(todo, editText, lists);
+  function saveEdit(extra?: TaskChanges) {
+    const changes = { ...titleChanges(todo, editText, lists), ...extra };
     if (Object.keys(changes).length) onUpdate(todo.id, changes);
     setEditing(false);
   }
@@ -195,7 +197,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     setEditing(false);
   }
 
-  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+  function handleKeyDown(e: KeyboardEvent<TaskField>) {
     // Stop propagation so dnd-kit's keyboard listener on the parent
     // sortable wrapper doesn't hijack Space / arrow keys while editing.
     e.stopPropagation();
@@ -219,6 +221,18 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
 
   const isHeader = todo.text.startsWith("# ");
   const displayText = isHeader ? todo.text.slice(2) : todo.text;
+
+  const titleProps = {
+    onClick: startEdit,
+    tabIndex: mobile ? 0 : undefined,
+    onKeyDown(e: KeyboardEvent<HTMLSpanElement>) {
+      if (mobile && e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        returnToTitle();
+      }
+    },
+  };
 
   const noteButton = canExpand && !isHeader && (
     <button
@@ -267,7 +281,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       <div className={priorityInRule ? "task-indicators" : "contents"}>
         {(filled || scheduled || todo.noteDate) && (
           <div className={priorityInRule ? "contents" : "task-indicators"}>
-            {filled && <DetailsIndicator
+            {filled && (!mobile || !!todo.checklist?.length || isHeader) && <DetailsIndicator
               ref={detailsToggle}
               todo={todo}
               expanded={detailsOpen}
@@ -285,12 +299,12 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             {scheduled && <ScheduleIndicator todo={todo} change={patch => onUpdate(todo.id, patch)} />}
           </div>
         )}
-        {!priorityInRule && addActions}
-        {showOptions && <TaskOptions todo={todo} change={changes => onUpdate(todo.id, changes)} />}
+        {!mobile && !priorityInRule && addActions}
+        {showOptions && (!mobile || priorityInRule) && <TaskOptions todo={todo} change={changes => onUpdate(todo.id, changes)} />}
       </div>
-      {priorityInRule && addActions}
-      {source && <MoveToMenu todoId={todo.id} source={source} />}
-      {confirmingDelete ? (
+      {!mobile && priorityInRule && addActions}
+      {!mobile && source && <MoveToMenu todoId={todo.id} source={source} />}
+      {!mobile && (confirmingDelete ? (
         <div className="relative flex shrink-0 items-center overflow-hidden rounded-md ring-1 ring-white/10">
           <button
             type="button"
@@ -324,7 +338,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
         >
           <X className="size-3" />
         </button>
-      )}
+      ))}
     </>
   );
 
@@ -338,12 +352,12 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       data-priority={todo.completed ? undefined : todo.priority ?? undefined}
       className={cn("@container min-w-0", flashing && "animate-flash")}
     >
-      {/* One line is 32px (4px + 24px leading + 4px). Long text wraps and the
-          row grows with it; controls stay centred on the first line. */}
+      {/* The check stays centred on the first line as the title wraps. */}
       <div
         style={todo.priority ? { "--priority-color": priorityColors[todo.priority] } as React.CSSProperties : undefined}
         className={cn(
-          "task-line group relative flex min-h-8 items-start gap-x-1 px-1 transition-colors duration-150 @max-[350px]:pointer-coarse:flex-wrap",
+          "task-line group relative flex min-h-8 items-start gap-x-1 px-1 transition-colors duration-150",
+          !mobile && "@max-[350px]:pointer-coarse:flex-wrap",
           editing ? "bg-white/[0.02]" :
             todo.focused ? "focused-task" : "hover:bg-[#1a1a1a]"
         )}
@@ -365,7 +379,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             "mouse:mt-1.5 flex size-11 mouse:size-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400 shrink-0 items-center justify-center rounded-sm transition-colors duration-150",
             todo.completed
               ? "text-[#9333ea]"
-              : "text-white/60 hover:text-white mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+              : "text-white/60 hover:text-white mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pending-check"
           )}
           aria-label={todo.completed ? "Mark incomplete" : "Mark complete"}
         >
@@ -377,25 +391,25 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             aria-label="Edit task"
             completed={todo.completed}
             ref={inputRef}
-            type="text"
+            multiline={mobile}
             value={editText}
             onValueChange={setEditText}
             onKeyDown={handleKeyDown}
-            onBlur={saveEdit}
+            onBlur={e => { if (!mobile || !movingToToolbar(e.relatedTarget)) saveEdit(); }}
             className="min-w-0 flex-1 border-l-2 border-primary bg-transparent pl-0.5 pr-1 py-2.5 mouse:py-1 text-[15px] leading-6 text-white/90 outline-none"
           />
         ) : isHeader ? (
           <span
-            onClick={startEdit}
+            {...titleProps}
             className="mt-2.5 mouse:mt-1 flex min-w-0 flex-1 cursor-text items-center rounded bg-[#2a2a2a] px-2.5 text-xs font-bold uppercase leading-6 tracking-wider text-white"
           >
             {displayText}
           </span>
         ) : (
           <span
-            onClick={startEdit}
+            {...titleProps}
             className={cn(
-              "min-w-0 flex-1 cursor-text break-words px-1 py-2.5 mouse:py-1 text-[15px] leading-6 text-white/90",
+              "task-title min-w-0 flex-1 cursor-text break-words px-1 py-2.5 mouse:py-1 text-[15px] leading-6 text-white/90",
               todo.focused && "font-bold text-white",
               todo.completed && "text-muted-foreground line-through opacity-50"
             )}
@@ -404,7 +418,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           </span>
         )}
 
-        <RowActions
+        {(!mobile || !editing) && <RowActions
           data-confirming={confirmingDelete || undefined}
           className="h-11 items-center @max-[350px]:pointer-coarse:w-full @max-[350px]:pointer-coarse:justify-end"
           onMouseDownCapture={e => {
@@ -422,7 +436,17 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           }}
         >
           {actions}
-        </RowActions>
+        </RowActions>}
+        {mobile && editing && source && canExpand && (
+          <MobileTaskToolbar field={inputRef} source={source} todo={{ ...todo, ...titleChanges(todo, editText, lists) }}
+            onSave={saveEdit}
+            onDetails={notes => {
+              saveEdit();
+              setPanel(notes ? { kind: "note" } : { kind: "add", text: "" });
+            }}
+            onDelete={() => { cancelEdit(); onDelete(todo.id); }}
+          />
+        )}
       </div>
       {detailsOpen && panel && source && (
         <DetailsPanel

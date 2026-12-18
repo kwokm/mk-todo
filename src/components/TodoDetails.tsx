@@ -7,7 +7,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type ComponentProps,
   type KeyboardEvent,
   type MouseEvent,
   type Ref,
@@ -17,6 +16,8 @@ import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from 
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS as DndCSS } from "@dnd-kit/utilities";
 import { OutlineContext, type Destination } from "@/hooks/useOutline";
+import { GrowingTextarea } from "./GrowingTextarea";
+import { MobileNotebook } from "./MobileTaskToolbar";
 import { RowActions } from "./RowActions";
 import { contain } from "@/components/MenuScrim";
 import { useUpdateDetails, type DetailsOp } from "@/hooks/useUpdateDetails";
@@ -51,34 +52,6 @@ const FIELD = "min-w-0 flex-1 bg-transparent px-1 py-2.5 mouse:py-1 text-[15px] 
 
 function plainTab(e: KeyboardEvent) {
   return e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey;
-}
-
-/**
- * A one-line textarea that grows with its text, never showing a handle or a
- * scrollbar. Where `field-sizing` isn't supported, it is sized to fit.
- */
-function GrowingTextarea({ ref, className, ...props }: ComponentProps<"textarea">) {
-  const own = useRef<HTMLTextAreaElement | null>(null);
-
-  useLayoutEffect(() => {
-    const field = own.current;
-    if (!field || (typeof CSS !== "undefined" && CSS.supports?.("field-sizing", "content"))) return;
-    field.style.height = "auto";
-    if (field.scrollHeight) field.style.height = `${field.scrollHeight}px`;
-  }, [props.value]);
-
-  return (
-    <textarea
-      rows={1}
-      {...props}
-      ref={(field) => {
-        own.current = field;
-        if (typeof ref === "function") ref(field);
-        else if (ref) ref.current = field;
-      }}
-      className={cn("block resize-none overflow-hidden field-sizing-content", className)}
-    />
-  );
 }
 
 /** The panel's quiet meta style: counts and limits. */
@@ -546,6 +519,7 @@ interface SubtaskProps {
 }
 
 function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPrevious }: SubtaskProps) {
+  const mobile = useContext(MobileNotebook);
   const {attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging} =
     useSortable({id:item.id, disabled:count < 2});
   const [draft, setDraft] = useState<string | null>(null);
@@ -611,7 +585,7 @@ function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPr
         onClick={() => onEdit({ type: "toggle", itemId: item.id, done: !item.done })}
         className={cn(
           CONTROL, FOCUS_RING,
-          item.done ? "text-primary" : "detail-reveal text-white/60 hover:text-white"
+          item.done ? "text-primary" : "detail-reveal text-white/60 hover:text-white pending-check"
         )}
       >
         <Check className="size-3" />
@@ -637,7 +611,10 @@ function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPr
         )}
       />
       {showCount && <LimitCount id={countId} length={text.length} max={CHECKLIST_ITEM_MAX_LENGTH} />}
-      <RowActions className="text-white/60 @max-[336px]:pointer-coarse:w-full @max-[336px]:pointer-coarse:justify-end">
+      <RowActions onMouseDown={e => {
+        // On phones the controls belong to the active field. Keep them mounted through the tap.
+        if (mobile) e.preventDefault();
+      }} className="text-white/60 @max-[336px]:pointer-coarse:w-full @max-[336px]:pointer-coarse:justify-end">
         <button type="button" disabled={index === 0} aria-label={`Move subtask ${index + 1} up`}
           title="Move up" className={cn(CONTROL, FOCUS_RING, "hover:text-white disabled:opacity-30")}
           onClick={() => move(index - 1)}>

@@ -2,7 +2,8 @@
 
 import { listSlug, scheduleCommand } from "@/lib/schedule";
 import { ListTargets } from "./TaskDestinations";
-import { useContext, useId, useRef, useState, type ComponentProps } from "react";
+import { useContext, useId, useRef, useState, type KeyboardEvent, type RefObject, type FocusEvent } from "react";
+import { GrowingTextarea } from "./GrowingTextarea";
 import { Check, Target } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { priorities } from "@/lib/task-state";
@@ -42,7 +43,7 @@ function Choice({ label, shortcut, level }: typeof choices[number]) {
   );
 }
 
-export function TaskOptions({ todo, change }: { todo: Todo; change: (changes: TaskChanges) => void }) {
+export function TaskOptions({ todo, change, toolbar }: { toolbar?: boolean; todo: Todo; change: (changes: TaskChanges) => void }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
@@ -64,14 +65,14 @@ export function TaskOptions({ todo, change }: { todo: Todo; change: (changes: Ta
           onPointerDown={(e) => e.stopPropagation()}
           className={cn(
             "flex shrink-0 items-center justify-center rounded-sm text-white/55 hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400",
-            todo.priority && !todo.completed ? "rule-control rule-priority" : "size-11 mouse:size-5",
+            !toolbar && todo.priority && !todo.completed ? "rule-control rule-priority" : "size-11 mouse:size-5",
             todo.focused && "text-purple-300"
           )}
         >
-          {todo.priority
+          {!toolbar && todo.priority
             ? <span className={cn("font-semibold tabular-nums text-[var(--priority-color)]", todo.completed && "hidden mouse:inline")}>{todo.priority}</span>
             : null}
-          {(!todo.priority || todo.completed) && <Target className={cn("size-3.5", todo.priority && "mouse:hidden")} />}
+          {(toolbar || !todo.priority || todo.completed) && <Target className={cn("size-3.5", toolbar ? "size-4" : todo.priority && "mouse:hidden")} />}
         </button>
       </PopoverTrigger>
       <PopoverContent aria-label="Priority and focus" align="end" collisionPadding={8} className={panel}
@@ -106,13 +107,22 @@ export function TaskOptions({ todo, change }: { todo: Todo; change: (changes: Ta
 
 // Keep focus in the editor while showing the available tokens. Plain typing,
 // including Enter to save, continues to work until a choice is highlighted.
-type InputProps = Omit<ComponentProps<"input">, "value" | "onChange"> & {
+export type TaskField = HTMLInputElement | HTMLTextAreaElement;
+type InputProps = {
+  ref: RefObject<TaskField | null>;
+  "aria-label": string;
+  autoFocus?: boolean;
+  className: string;
+  multiline?: boolean;
+  onKeyDown: (event: KeyboardEvent<TaskField>) => void;
+  onBlur: (event: FocusEvent<TaskField>) => void;
   value: string;
   onValueChange: (value: string) => void;
   completed?: boolean;
 };
 
-export function TaskInput({ value, onValueChange, onKeyDown, completed, ...props }: InputProps) {
+export function TaskInput({ value, onValueChange, onKeyDown, completed, ref, multiline, ...props }: InputProps) {
+  const Field = multiline ? GrowingTextarea : "input";
   const id = useId();
   const [active, setActive] = useState(-1);
   const [dismissed, setDismissed] = useState(false);
@@ -140,13 +150,21 @@ export function TaskInput({ value, onValueChange, onKeyDown, completed, ...props
   return (
     <Popover open={open} onOpenChange={next => { if (!next) setDismissed(true); }}>
       <PopoverAnchor asChild>
-        <input {...props} value={value} autoComplete="off"
+        <Field {...props} ref={(node: TaskField | null) => { ref.current = node; }} value={value} autoComplete="off"
+          enterKeyHint={multiline ? "done" : undefined}
+          aria-keyshortcuts={multiline ? "Alt+ArrowDown" : undefined}
           role={open ? "combobox" : undefined}
           aria-expanded={open || undefined}
           aria-controls={open ? id : undefined}
           aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
-          onChange={e => update(e.target.value)}
+          onChange={e => update(e.target.value.replace(/\r?\n/g, " "))}
           onKeyDown={e => {
+            if (multiline && e.altKey && e.key === "ArrowDown") {
+              e.preventDefault();
+              e.stopPropagation();
+              document.querySelector<HTMLButtonElement>("[data-task-toolbar] button:enabled")?.focus();
+              return;
+            }
             if (open && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Escape" || (active >= 0 && e.key === "Enter"))) {
               e.preventDefault();
               e.stopPropagation();
@@ -165,7 +183,7 @@ export function TaskInput({ value, onValueChange, onKeyDown, completed, ...props
       </PopoverAnchor>
       <PopoverContent align="start" collisionPadding={8} className={panel}
         onOpenAutoFocus={e => e.preventDefault()} onCloseAutoFocus={e => e.preventDefault()}
-        onInteractOutside={e => { if (e.target instanceof HTMLInputElement) e.preventDefault(); }}>
+        onInteractOutside={e => { if (e.target === ref.current) e.preventDefault(); }}>
         <div role="listbox" id={id} aria-label="Task shortcuts">
           {items.map((item, i) => (
             <button type="button" role="option" aria-selected={i === active} tabIndex={-1}

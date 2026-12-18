@@ -17,13 +17,13 @@ test("edit a title, add notes and subtasks, then reopen after a reload", async (
     await row.getByText("Pack", {exact:true}).click();
     await row.getByLabel("Edit task").fill("!5 Pack for the trip");
     const title = saved();
-    if (info.project.name === "mobile") await button("Add details").tap();
+    if (info.project.name === "mobile") await page.getByRole("toolbar").getByRole("button", {name:"Add note"}).tap();
     else {
       await row.getByLabel("Edit task").press("Enter");
       await revealActions(row.locator(".task-line"));
       await button("Add details").click();
+      await button("Add note").click();
     }
-    await button("Add note").click();
     await expect(row.getByLabel("Notes", {exact:true})).toBeFocused();
     expect((await (await title).json()).text).toBe("Pack for the trip");
     await row.getByLabel("Notes", {exact:true}).fill("Meet at **Gate 4**");
@@ -45,10 +45,14 @@ test("edit a title, add notes and subtasks, then reopen after a reload", async (
     await button(/^Details:/).click();
     await expect(row.locator("strong")).toHaveText("Gate 4");
     await expect(passport).toBeChecked();
+    if (info.project.name === "mobile") {
+      await expect(button("Move subtask 2 up")).toBeHidden();
+      await row.getByLabel("Subtask 2", {exact:true}).tap();
+    } else await revealActions(row.locator("[data-subtask]").nth(1));
     await expect(button("Move subtask 2 down")).toBeDisabled();
     const reordered = saved();
-    await revealActions(row.locator("[data-subtask]").nth(1));
-    await button("Move subtask 2 up").click();
+    if (info.project.name === "mobile") await button("Move subtask 2 up").tap();
+    else await button("Move subtask 2 up").click();
     expect((await (await reordered).json()).checklist[0].text).toBe("Camera");
     await expect(row.getByLabel("Subtask 1", {exact:true})).toHaveValue("Camera");
     expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);

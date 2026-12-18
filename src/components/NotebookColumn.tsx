@@ -17,13 +17,14 @@ import {
   SortableContext,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import type { TaskChanges, Todo } from "@/lib/types";
+import type { CreateTask, TaskChanges, TaskOptionsPatch, Todo } from "@/lib/types";
 import { cn, formatDateKey } from "@/lib/utils";
 import { ChevronRight } from "lucide-react";
 import { FLASH_TODO_EVENT, type FlashTodoDetail } from "@/lib/flash";
 import { notebookRows } from "@/lib/completed";
 import { ListTargets } from "./TaskDestinations";
-import { TaskInput } from "./TaskOptions";
+import { MobileNotebook, MobileTaskToolbar, movingToToolbar } from "./MobileTaskToolbar";
+import { TaskInput, type TaskField } from "./TaskOptions";
 import { displayTodos, parseTitle } from "@/lib/task-state";
 import { SortableTodoItem } from "@/components/SortableTodoItem";
 import { optimisticTask } from "@/hooks/useTodos";
@@ -38,7 +39,7 @@ interface NotebookColumnProps {
   containerId: string;
   emptyLines?: number;
   notebookClassName?: string;
-  onCreateTodo: (text: string, tempId?: string) => Promise<Todo>;
+  onCreateTodo: CreateTask;
   onUpdateTodo: (id: string, updates: TaskChanges) => void;
   onDeleteTodo: (id: string) => void;
 }
@@ -54,6 +55,7 @@ export function NotebookColumn({
   onDeleteTodo,
 }: NotebookColumnProps) {
   const viewport = useViewport();
+  const mobile = viewport === "mobile";
   const lists = useContext(ListTargets);
   // Mount the editor on the very first Tab, before the query cache publishes
   // the optimistic task. A second keystroke can arrive in that interval.
@@ -133,8 +135,8 @@ export function NotebookColumn({
     setActiveLineIndex(todos.length);
   });
   const lastCreated = useRef<{ pending: Promise<Todo>; heading: boolean } | null>(null);
-  function create(text: string, tempId?: string) {
-    const pending = onCreateTodo(text, tempId);
+  function create(text: string, tempId?: string, options?: TaskOptionsPatch) {
+    const pending = onCreateTodo(text, tempId, options);
     lastCreated.current = { pending, heading: text.startsWith("# ") };
     pending.then(
       () => {
@@ -149,7 +151,7 @@ export function NotebookColumn({
     );
     return pending;
   }
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<TaskField>(null);
   const fillHoverRef = useRef<HTMLDivElement>(null);
 
   // A draft saved on blur can claim the line a click just targeted; slide
@@ -202,8 +204,20 @@ export function NotebookColumn({
     if (activeLine !== null) e.preventDefault();
   }
 
-  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+  function createWithDetails(notes: boolean) {
+    setInputText("");
+    setActiveLineIndex(null);
+    const draft = optimisticTask(inputText.trim(), undefined, lists);
+    setOpening(draft);
+    const saved = create(inputText.trim(), draft.id);
+    outline.startDetails(draft.id, saved, notes ? {kind:"note"} : {kind:"add", text:""});
+    const finish = () => setOpening(current => current === draft ? null : current);
+    void saved.then(finish, finish);
+  }
+
+  function handleKeyDown(e: KeyboardEvent<TaskField>) {
     if (e.nativeEvent.isComposing) return;
+    if (e.key === "Enter") e.preventDefault();
     const tab = e.key === "Tab" && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey;
     if (tab && inputText.trim().startsWith("# ")) return;
     if (tab && !inputText.trim()) {
@@ -231,18 +245,12 @@ export function NotebookColumn({
     }
     if ((tab || e.key === "Enter") && inputText.trim()) {
       if (!parseTitle(inputText, new Date(), lists).text) return;
-      setInputText("");
       if ((tab || e.shiftKey) && !inputText.trim().startsWith("# ")) {
         e.preventDefault();
-        setActiveLineIndex(null);
-        const draft = optimisticTask(inputText.trim());
-        setOpening(draft);
-        const saved = create(inputText.trim(), draft.id);
-        outline.startNotes(draft.id, saved);
-        const finish = () => setOpening(current => current === draft ? null : current);
-        void saved.then(finish, finish);
+        createWithDetails(true);
         return;
       }
+      setInputText("");
       create(inputText.trim());
       setActiveLineIndex(activeLine !== null ? activeLine + 1 : null);
     } else if (e.key === "Enter" && !inputText.trim()) {
@@ -253,9 +261,9 @@ export function NotebookColumn({
     }
   }
 
-  function handleBlur() {
+  function finishDraft(options?: TaskOptionsPatch) {
     if (parseTitle(inputText, new Date(), lists).text) {
-      create(inputText.trim());
+      create(inputText.trim(), undefined, options);
     }
     setActiveLineIndex(null);
     setInputText("");
@@ -299,27 +307,29 @@ export function NotebookColumn({
           notebookClassName,
         )}
       >
-        <OutlineContext.Provider value={outline}>
-          <SortableContext items={todoIds} strategy={verticalListSortingStrategy}>
-            {rows.map((todo) => "section" in todo ? (
-              <button key={"completed:" + todo.section} type="button"
-                aria-expanded={visibleGroups.has(todo.section)}
-                onClick={() => toggleGroup(todo.section)}
-                className="flex h-11 mouse:h-8 items-center gap-2 px-2 text-xs text-white/55 hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400">
-                <ChevronRight className={cn("size-3.5", visibleGroups.has(todo.section) && "rotate-90")} />
-                {todo.count} completed
-              </button>
-            ) : (
-              <SortableTodoItem
-                key={outline.keys.get(todo.id) ?? todo.id}
-                todo={todo}
-                source={containerId}
-                onUpdate={updateTask}
-                onDelete={onDeleteTodo}
-              />
-            ))}
-          </SortableContext>
-        </OutlineContext.Provider>
+        <MobileNotebook.Provider value={mobile}>
+          <OutlineContext.Provider value={outline}>
+            <SortableContext items={todoIds} strategy={verticalListSortingStrategy}>
+              {rows.map((todo) => "section" in todo ? (
+                <button key={"completed:" + todo.section} type="button"
+                  aria-expanded={visibleGroups.has(todo.section)}
+                  onClick={() => toggleGroup(todo.section)}
+                  className="flex h-11 mouse:h-8 items-center gap-2 px-2 text-xs text-white/55 hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400">
+                  <ChevronRight className={cn("size-3.5", visibleGroups.has(todo.section) && "rotate-90")} />
+                  {todo.count} completed
+                </button>
+              ) : (
+                <SortableTodoItem
+                  key={outline.keys.get(todo.id) ?? todo.id}
+                  todo={todo}
+                  source={containerId}
+                  onUpdate={updateTask}
+                  onDelete={onDeleteTodo}
+                />
+              ))}
+            </SortableContext>
+          </OutlineContext.Provider>
+        </MobileNotebook.Provider>
 
         {Array.from({ length: renderedEmptyLines }).map((_, i) => {
           const lineIndex = todos.length + i;
@@ -329,7 +339,8 @@ export function NotebookColumn({
             <div
               key={isActive ? "draft" : `empty-${i}`}
               className={cn(
-                "h-8 px-1 transition-colors duration-150",
+                "px-1 transition-colors duration-150",
+                mobile && isActive ? "min-h-12" : "h-8",
                 isActive ? "border-l-2 border-primary bg-white/[0.02]" : "empty-line"
               )}
               onMouseDown={isActive ? undefined : keepInputFocused}
@@ -340,12 +351,12 @@ export function NotebookColumn({
                   aria-label="New task"
                   data-task-composer=""
                   ref={inputRef}
-                  type="text"
+                  multiline={mobile}
                   value={inputText}
                   onValueChange={setInputText}
                   onKeyDown={handleKeyDown}
-                  onBlur={handleBlur}
-                  className="h-full w-full bg-transparent px-1 text-[15px] text-white/90 outline-none"
+                  onBlur={e => { if (!mobile || !movingToToolbar(e.relatedTarget)) finishDraft(); }}
+                  className="w-full bg-transparent px-1 text-white/90 outline-none max-md:py-3 max-md:text-base md:h-full md:text-[15px]"
                   autoFocus
                 />
               ) : (
@@ -354,6 +365,14 @@ export function NotebookColumn({
             </div>
           );
         })}
+
+        {mobile && activeLine !== null && (
+          <MobileTaskToolbar draft field={inputRef} source={containerId}
+            todo={optimisticTask(inputText, "draft", lists)}
+            onSave={finishDraft} onDetails={createWithDetails}
+            onDelete={() => { setActiveLineIndex(null); setInputText(""); }}
+          />
+        )}
 
         <div
           aria-hidden

@@ -45,9 +45,11 @@ test("the right edge reveals actions without taking space from task titles", asy
   const line = page.locator('[data-todo-id="sample"] .task-line');
   const remove = line.getByRole("button", { name: "Delete todo" });
   if (info.project.name === "mobile") {
-    await expect(remove).toHaveCSS("opacity", "1");
-    await expect(remove).toHaveCSS("width", "44px");
+    await expect(remove).toHaveCount(0);
     await expect(line.locator(".action-edge")).toBeHidden();
+    await line.getByText(title).tap();
+    const dock = page.getByRole("toolbar");
+    await expect(dock.getByRole("button", { name: "Delete todo" })).toBeVisible();
     return;
   }
   const text = line.getByText(title);

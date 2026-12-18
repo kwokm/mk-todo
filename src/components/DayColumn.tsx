@@ -1,6 +1,6 @@
 "use client";
 
-import type { TaskChanges, Todo } from "@/lib/types";
+import type { CreateTask, TaskChanges, Todo } from "@/lib/types";
 import { getDayLabel, getDateLabel, isToday, formatDateKey, cn } from "@/lib/utils";
 import { NotebookColumn } from "@/components/NotebookColumn";
 import { RolloverPill } from "@/components/RolloverPill";
@@ -9,7 +9,7 @@ interface DayColumnProps {
   date: Date;
   todos: Todo[];
   containerId: string;
-  onCreateTodo: (text: string, tempId?: string) => Promise<Todo>;
+  onCreateTodo: CreateTask;
   onUpdateTodo: (id: string, updates: TaskChanges) => void;
   onDeleteTodo: (id: string) => void;
 }

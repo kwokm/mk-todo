@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, type KeyboardEvent } from "react";
-import type { TaskChanges, TodoList, Todo } from "@/lib/types";
+import type { CreateTask, TaskChanges, TodoList, Todo } from "@/lib/types";
 import { NotebookColumn } from "@/components/NotebookColumn";
 import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, X } from "lucide-react";
 import {
@@ -20,7 +20,7 @@ interface ListColumnProps {
   todos: Todo[];
   containerId: string;
   emptyLines?: number;
-  onCreateTodo: (text: string, tempId?: string) => Promise<Todo>;
+  onCreateTodo: CreateTask;
   onUpdateTodo: (id: string, updates: TaskChanges) => void;
   onDeleteTodo: (id: string) => void;
   onUpdateListName?: (name: string) => void;

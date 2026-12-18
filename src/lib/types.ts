@@ -1,6 +1,9 @@
 export type Priority = 1 | 2 | 3 | 4 | 5;
 export type TaskChanges = Partial<Pick<Todo, "text" | "completed" | "priority" | "focused" | "notes" | "checklist" | "time" | "noteDate">> & { destination?: string };
 
+export type TaskOptionsPatch = Pick<TaskChanges, "priority" | "focused" | "time" | "destination">;
+export type CreateTask = (text: string, tempId?: string, options?: TaskOptionsPatch) => Promise<Todo>;
+
 export interface ChecklistItem {
   id: string;
   text: string;

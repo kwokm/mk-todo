@@ -50,8 +50,8 @@ function DayColumnContainer({ date }: { date: Date }) {
       date={date}
       todos={todos}
       containerId={`day:${dateKey}`}
-      onCreateTodo={(text, tempId) =>
-        createTodo.mutateAsync({ text, tempId, source: { type: "day", date: dateKey } })
+      onCreateTodo={(text, tempId, options) =>
+        createTodo.mutateAsync({ text, tempId, options, source: { type: "day", date: dateKey } })
       }
       onUpdateTodo={(id, updates) => updateTodo.mutate({ id, source: `day:${dateKey}`, ...updates })}
       onDeleteTodo={(id) => deleteTodo.mutate({ id, source: `day:${dateKey}` })}

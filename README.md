@@ -53,7 +53,8 @@ Markdown renders as you type. The active line reveals its markup. Bookmark a who
 
 ### Mobile Experience
 - Draggable bottom sheet with three snap points (collapsed, half, full) and backdrop overlay
-- Touch controls (checkbox, drag handle, delete) are always visible on mobile
+- Tap a task title or an empty line to edit. The toolbar above the keyboard has controls for subtasks, notes, priority and focus, time, moving, deleting, and saving. With a hardware keyboard, press Alt+Down in the title to reach the toolbar and Escape to return.
+- Tap a checkmark to complete a task. Tap a priority, time, or details marker on the rule to change it directly. Tap a subtask title to reveal its move and delete controls.
 - Swipe gestures on the calendar for quick day navigation
 
 ### Design

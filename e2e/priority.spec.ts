@@ -56,8 +56,13 @@ test("inline shortcuts, priority choices, clean title editing and clearing", asy
     await expect.poll(rule).toBe("none");
     const trigger = savedRow.getByRole("button", { name: /Priority and focus/ });
     for (const checked of [false, true]) {
-      if (!checked) await revealActions(savedRow.locator(".task-line"));
-      await trigger.click();
+      if (!checked && info.project.name === "mobile") {
+        await savedRow.getByText(`First ${marker}`).tap();
+        await page.getByRole("toolbar").getByRole("button", { name: /Priority and focus/ }).tap();
+      } else {
+        if (!checked) await revealActions(savedRow.locator(".task-line"));
+        await trigger.click();
+      }
       const medium = page.getByRole("button", { name: /Medium/, pressed: checked });
       const updated = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(task.id));
       if (info.project.name === "mobile") await medium.tap();
@@ -68,7 +73,8 @@ test("inline shortcuts, priority choices, clean title editing and clearing", asy
     }
     await page.reload();
     await expect(rows.first()).toContainText(`Later ${marker}`);
-    await expect(trigger).toHaveAccessibleName("Priority and focus");
+    if (info.project.name === "mobile") await expect(trigger).toHaveCount(0);
+    else await expect(trigger).toHaveAccessibleName("Priority and focus");
   } finally {
     await clean(page.request,date,marker);
   }
@@ -140,6 +146,10 @@ test("notes, subtask progress and priority share the title rule without moving t
     }
     for (const id of ["trip", "film", "plain"]) {
       const remove = task(id).getByRole("button", {name:"Delete todo"});
+      if (info.project.name === "mobile") {
+        await expect(remove).toHaveCount(0);
+        continue;
+      }
       const box = (await remove.boundingBox())!;
       expect(row.x + row.width - box.x - box.width).toBeCloseTo(4, 0);
     }

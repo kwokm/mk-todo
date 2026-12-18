@@ -5,9 +5,11 @@ import { ListTargets } from "@/components/TaskDestinations";
 import { useQuery, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { generateId } from "@/lib/utils";
+import type { ListTarget } from "@/lib/schedule";
 import { parseTitle } from "@/lib/task-state";
 import type {
   TaskChanges,
+  TaskOptionsPatch,
   Todo,
   DayTodosResponse,
   ListTodosResponse,
@@ -53,9 +55,9 @@ function releaseFocus(client: ReturnType<typeof useQueryClient>, id: string) {
   return changed;
 }
 
-export function optimisticTask(text: string, id = `temp-${generateId()}`): Todo {
+export function optimisticTask(text: string, id = `temp-${generateId()}`, lists: ListTarget[] = []): Todo {
   const now = new Date().toISOString();
-  return { id, ...parseTitle(text), completed: false, createdAt: now, updatedAt: now };
+  return { id, ...parseTitle(text, new Date(), lists), completed: false, createdAt: now, updatedAt: now };
 }
 
 type SavedTask = Todo & { destination?: string };
@@ -69,6 +71,7 @@ function refreshSchedule(client: ReturnType<typeof useQueryClient>, task: SavedT
 }
 
 type CreateTodoArgs = {
+  options?: TaskOptionsPatch;
   noteDate?: string;
   text: string;
   tempId?: string;
@@ -89,7 +92,7 @@ export function useCreateTodo() {
   const queryClient = useQueryClient();
 
   return useMutation<SavedTask, Error, CreateTodoArgs, CreateTodoContext>({
-    mutationFn: async ({ text, source, noteDate }) => {
+    mutationFn: async ({ text, source, noteDate, options }) => {
       const url =
         source.type === "day"
           ? `/api/todos/day/${source.date}`
@@ -98,12 +101,12 @@ export function useCreateTodo() {
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...parseTitle(text, new Date(), lists), noteDate }),
+        body: JSON.stringify({ ...parseTitle(text, new Date(), lists), ...options, noteDate }),
       });
       if (!res.ok) throw new Error("Failed to create todo");
       return res.json();
     },
-    onMutate: async ({ text, source, tempId: requestedId }) => {
+    onMutate: async ({ text, source, tempId: requestedId, options }) => {
       const queryKey =
         source.type === "day"
           ? ["dayTodos", source.date]
@@ -115,7 +118,7 @@ export function useCreateTodo() {
         DayTodosResponse | ListTodosResponse
       >(queryKey);
 
-      const optimisticTodo = optimisticTask(text, requestedId);
+      const optimisticTodo = { ...optimisticTask(text, requestedId, lists), ...options };
       const tempId = optimisticTodo.id;
       const released = optimisticTodo.focused ? releaseFocus(queryClient, tempId) : [];
 

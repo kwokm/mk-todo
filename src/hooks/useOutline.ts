@@ -38,9 +38,9 @@ export function useOutline(newLine: (text: string) => void) {
     open?.(target);
   }
 
-  function startNotes(tempId: string, saved: Promise<Todo>) {
+  function startDetails(tempId: string, saved: Promise<Todo>, target: Destination) {
     creating.current.set(tempId, saved);
-    openDetails(tempId, { kind: "note" });
+    openDetails(tempId, target);
     void saved.then(task => {
       // Preserve the inputs, selection and focus across the id change.
       setKeys(old => new Map(old).set(task.id, tempId));
@@ -75,5 +75,5 @@ export function useOutline(newLine: (text: string) => void) {
     return true;
   }
 
-  return { register, startNotes, queueEdit, keys, addUnder, newLine };
+  return { register, startDetails, queueEdit, keys, addUnder, newLine };
 }

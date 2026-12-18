@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 
 interface MoveToMenuProps {
   todoId: string;
+  onMove?: (destination: string) => void;
   source: string;
 }
 
@@ -44,7 +45,7 @@ function TabRow({
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
-        className="flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-sm text-white hover:bg-white/5"
+        className="flex w-full max-md:min-h-11 items-center justify-between rounded-sm px-2 py-1.5 text-sm text-white hover:bg-white/5"
       >
         <span className="truncate">{tabName}</span>
         <ChevronRight
@@ -64,7 +65,7 @@ function TabRow({
                 key={list.id}
                 type="button"
                 onClick={() => onSelect(destKey, `${tabName} / ${list.name}`)}
-                className="flex w-full items-center rounded-sm px-2 py-1.5 text-left text-sm text-white/70 hover:bg-white/5 hover:text-white"
+                className="flex w-full max-md:min-h-11 items-center rounded-sm px-2 py-1.5 text-left text-sm text-white/70 hover:bg-white/5 hover:text-white"
               >
                 <span className="truncate">{list.name}</span>
               </button>
@@ -76,7 +77,7 @@ function TabRow({
   );
 }
 
-export function MoveToMenu({ todoId, source }: MoveToMenuProps) {
+export function MoveToMenu({ todoId, source, onMove }: MoveToMenuProps) {
   const [open, setOpen] = useState(false);
   const moveTodo = useMoveTodo();
   const { data: tabs } = useTabs();
@@ -92,15 +93,12 @@ export function MoveToMenu({ todoId, source }: MoveToMenuProps) {
       day: "numeric",
     });
 
-    moveTodo.mutate(
-      { todoId, fromSource: source, toSource: key },
-      { onSuccess: () => toast.success(`Moved to ${label}`) }
-    );
-    setOpen(false);
+    move(key, label);
   }
 
-  function handleListSelect(destinationKey: string, label: string) {
-    moveTodo.mutate(
+  function move(destinationKey: string, label: string) {
+    if (onMove) onMove(destinationKey);
+    else moveTodo.mutate(
       { todoId, fromSource: source, toSource: destinationKey },
       { onSuccess: () => toast.success(`Moved to ${label}`) }
     );
@@ -128,17 +126,18 @@ export function MoveToMenu({ todoId, source }: MoveToMenuProps) {
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        side="left"
+        side={onMove ? "top" : "left"}
         sideOffset={8}
-        className="w-auto p-0 border-[#1a1a1a] bg-[#0a0a0a]"
+        className="w-auto max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0 border-[#1a1a1a] bg-[#0a0a0a]"
       >
         {/* Calendar picker */}
         <div className="border-b border-[#1a1a1a]">
           <Calendar
             mode="single"
             selected={sourceDate}
+            defaultMonth={onMove ? sourceDate : undefined}
             onSelect={handleDaySelect}
-            className="p-2 [--cell-size:--spacing(7)]"
+            className="p-2 [--cell-size:--spacing(7)] max-md:p-1 max-md:[--cell-size:44px]"
             classNames={{
               today: "bg-[#9333ea]/20 text-[#9333ea] rounded-md",
               day: "relative w-full h-full p-0 text-center select-none aspect-square",
@@ -158,7 +157,7 @@ export function MoveToMenu({ todoId, source }: MoveToMenuProps) {
                 tabId={tab.id}
                 tabName={tab.name}
                 source={source}
-                onSelect={handleListSelect}
+                onSelect={move}
               />
             ))}
           </div>

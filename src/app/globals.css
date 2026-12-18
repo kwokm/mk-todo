@@ -4,7 +4,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* A wide layout driven by a mouse, where todo rows reveal their actions on hover. Touch always shows them. */
+/* A wide layout driven by a mouse, where todo rows reveal their actions on hover. Phone editors use a dock instead. */
 @custom-variant mouse (@media (width >= 48rem) and (hover: hover) and (pointer: fine));
 /* Reveal controls for the hovered or keyboard-focused detail row only. */
 @custom-variant detail-active (&:is(:where([data-subtask], [data-notes]):is(:hover, :focus-within) *));
@@ -303,12 +303,13 @@
       button:disabled { opacity: .3; }
     }
   }
-  /* Give touch targets their own space on both sides of the rule. */
-  @media (pointer: coarse) {
+  @media (pointer: coarse) and (width >= 48rem) {
     .task-line:has(.task-indicators) {
       padding-bottom: 22px;
       margin-bottom: 22px;
     }
+  }
+  @media (pointer: coarse), (width < 48rem) {
     .rule-control {
       min-width: 44px;
       height: 44px;
@@ -489,5 +490,82 @@
   [data-action]:focus-visible::before {
     outline: 2px solid currentColor;
     outline-offset: 2px;
+  }
+}
+
+/* The phone toolbar is portalled outside transformed, scrollable task rows. */
+@media (width < 48rem) {
+  .task-line {
+    min-height: 48px;
+    gap: 0;
+    padding-inline: 0 4px;
+  }
+  .task-line > button:first-child {
+    margin: 2px -4px 0 -4px;
+  }
+  .task-line > :is(.task-title, textarea) {
+    font-size: 16px;
+    line-height: 22px;
+    padding-block: 13px;
+    overflow-wrap: anywhere;
+  }
+  .task-line .row-actions { display: contents; }
+  [data-subtask] { flex-wrap: wrap; }
+  [data-subtask] .row-actions {
+    display: none;
+    width: 100%;
+    justify-content: flex-end;
+  }
+  [data-subtask]:has(textarea:focus, .row-actions:focus-within) .row-actions { display: flex; }
+  .pending-check { color: #656565; }
+  .pending-check:active { color: #d8b4fe; }
+  .pending-check:focus-visible { color: white; }
+  .task-indicators {
+    right: 9px;
+    font-size: 12px;
+  }
+  .notebook-lines { scroll-padding-block: 10px 24px; }
+  .notebook-lines :is(input,textarea) { font-size: 16px; }
+
+  body:has([data-task-toolbar]) {
+    --dock-size: calc(54px + env(safe-area-inset-bottom, 0px));
+    --dock-inset: calc(var(--dock-size) + var(--task-keyboard, 0px));
+  }
+  [data-task-toolbar] {
+    position: fixed;
+    z-index: 45;
+    inset: auto 0 var(--task-keyboard, 0px);
+    display: flex;
+    justify-content: space-evenly;
+    align-items: center;
+    height: var(--dock-size);
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+    background: #1d1c20;
+    border-top: 1px solid #37363a;
+    color: #cbc9d0;
+  }
+  [data-task-toolbar] button {
+    display: flex;
+    flex: 1 0 44px;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    height: 44px;
+    max-width: 160px;
+    font-size: 14px;
+  }
+  [data-task-toolbar] button svg { width: 17px; height: 17px; }
+  [data-task-toolbar] button:focus-visible { outline: 2px solid #c084fc; outline-offset: -2px; }
+  [data-task-toolbar] button:disabled { opacity: .4; }
+  [data-task-toolbar] button:active { background-color: #ffffff18; }
+
+  body:has([data-task-toolbar^="day:"]) [data-list-sheet] { visibility: hidden; }
+  body:has([data-task-toolbar^="day:"]) [data-mobile-calendar] {
+    padding-bottom: var(--dock-inset) !important;
+    transition: none;
+  }
+  body:has([data-task-toolbar^="list:"]) [data-list-sheet] {
+    bottom: var(--dock-inset);
+    max-height: calc(100dvh - var(--dock-inset));
   }
 }
