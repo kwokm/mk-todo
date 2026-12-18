@@ -57,16 +57,21 @@ export function NotebookColumn({
     setInputText(text);
     setActiveLineIndex(todos.length);
   });
-  const lastCreated = useRef<Promise<Todo> | null>(null);
+  const lastCreated = useRef<{ pending: Promise<Todo>; heading: boolean } | null>(null);
   function create(text: string) {
     const pending = onCreateTodo(text);
-    lastCreated.current = pending;
-    pending.catch(() => {
-      if (lastCreated.current === pending) {
+    lastCreated.current = { pending, heading: text.startsWith("# ") };
+    pending.then(
+      () => {
+        if (lastCreated.current?.pending === pending) lastCreated.current = null;
+      },
+      () => {
+        if (lastCreated.current?.pending !== pending) return;
+        lastCreated.current = null;
         setInputText(current => current || text);
         setActiveLineIndex(index => index ?? todos.length);
-      }
-    });
+      },
+    );
     return pending;
   }
   const inputRef = useRef<HTMLInputElement>(null);
@@ -125,19 +130,25 @@ export function NotebookColumn({
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Tab" && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
-      const parent = outline.parentOf();
-      if (!parent) return;
-      e.preventDefault();
-      if (parent.id.startsWith("temp-") && lastCreated.current) {
-        void lastCreated.current.then(saved => {
-          const input = inputRef.current;
-          if (input && document.activeElement === input && outline.addUnder(saved, input.value)) {
+      // Tab can arrive before even the optimistic row has rendered.
+      // Keep the same input alive so typing during the request follows it.
+      const creating = lastCreated.current;
+      if (creating) {
+        if (creating.heading) return;
+        e.preventDefault();
+        const input = e.currentTarget;
+        void creating.pending.then(saved => {
+          if (input === inputRef.current && document.activeElement === input &&
+              outline.addUnder(saved, input.value)) {
             setActiveLineIndex(null);
           }
         }).catch(() => {});
-      } else if (outline.addUnder(parent, inputText)) {
-        setActiveLineIndex(null);
+        return;
       }
+      const parent = outline.parentOf();
+      if (!parent) return;
+      e.preventDefault();
+      if (outline.addUnder(parent, inputText)) setActiveLineIndex(null);
       return;
     }
     if (e.key === "Enter" && inputText.trim()) {
@@ -225,7 +236,7 @@ export function NotebookColumn({
 
           return (
             <div
-              key={`empty-${i}`}
+              key={isActive ? "draft" : `empty-${i}`}
               className={cn(
                 "h-8 px-1 transition-colors duration-150",
                 isActive ? "border-l-2 border-[#9333ea] bg-white/[0.02]" : "empty-line"

@@ -76,14 +76,15 @@ test("Tab and Shift+Tab move a task and Shift+Enter opens a note", async ({ page
     await note.fill("Gate 4");
     await note.press("Control+Enter");
     await expect.poll(async () => (await read())[0]).toMatchObject({notes:"Gate 4",checklist:[{text:child.text},{text:"Camera"}]});
+    await first.fill("Renew " + child.text);
     await first.press("Shift+Tab");
-    await expect(page.getByLabel("Edit task")).toHaveValue(child.text);
+    await expect(page.getByLabel("Edit task")).toHaveValue("Renew " + child.text);
     await page.getByLabel("Edit task").press("Escape");
     await page.reload();
     await row.getByRole("button", {name:/^Details:/}).click();
     await expect(row.getByText("Gate 4")).toBeVisible();
     await expect(first).toHaveValue("Camera");
-    await expect(page.getByText("Passport " + prefix,{exact:true})).toBeVisible();
+    await expect(page.getByText("Renew Passport " + prefix,{exact:true})).toBeVisible();
   } finally {
     await cleanup();
   }

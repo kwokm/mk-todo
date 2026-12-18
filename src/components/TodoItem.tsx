@@ -287,7 +287,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             value={editText}
             onValueChange={setEditText}
             onKeyDown={handleKeyDown}
-            onBlur={saveEdit}
+            onBlur={moving ? undefined : saveEdit}
             className="min-w-0 flex-1 bg-transparent px-1 py-2.5 mouse:py-1 text-[15px] leading-6 text-white/90 outline-none focus-visible:ring-1 focus-visible:ring-purple-400"
           />
         ) : isHeader ? (

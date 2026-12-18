@@ -214,6 +214,7 @@ export function DetailsPanel({ id, todo, source, target, onIndent, onClose }: De
         onSave={(notes) => edit({ type: "notes", notes })}
       />
       <Checklist
+        moving={outline?.moving === todo.id}
         target={target}
         items={todo.checklist ?? []}
         onEdit={edit}
@@ -396,8 +397,9 @@ function Notes({
 /** One draft line, normally at the end. Enter on an existing row positions
  * it just below that row, without committing a blank item to the server. */
 function Checklist({
-  items, target, actions, onEdit, onPromote, onExit,
+  items, target, actions, onEdit, onPromote, onExit, moving,
 }: {
+  moving: boolean;
   items: readonly ChecklistItem[];
   target: Destination;
   actions: React.ReactNode;
@@ -461,6 +463,7 @@ function Checklist({
   const rows = items.map((item, index) => (
     <Subtask
       key={item.id}
+      moving={moving}
       item={item}
       index={index}
       count={items.length}
@@ -542,6 +545,7 @@ function Checklist({
 }
 
 interface SubtaskProps {
+  moving: boolean;
   item: ChecklistItem;
   index: number;
   count: number;
@@ -553,7 +557,7 @@ interface SubtaskProps {
   onRemoved: () => void;
 }
 
-function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPromote }: SubtaskProps) {
+function Subtask({ item, index, count, moving, register, onEdit, onNext, onRemoved, onPromote }: SubtaskProps) {
   const {attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging} =
     useSortable({id:item.id, disabled:count < 2});
   const [draft, setDraft] = useState<string | null>(null);
@@ -564,7 +568,8 @@ function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPr
 
   /** Save the retext, if it says something new; blank reverts. An overlong one stays, marked. */
   function commit() {
-    if (draft === null || tooLong) return;
+    // Promotion already sends the current draft with the move.
+    if (moving || draft === null || tooLong) return;
     const trimmed = draft.trim();
     if (trimmed && trimmed !== item.text) onEdit({ type: "rename", itemId: item.id, text: trimmed });
     setDraft(null);
@@ -636,6 +641,7 @@ function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPr
       </button>
       <GrowingTextarea
         ref={register}
+        readOnly={moving}
         value={text}
         maxLength={CHECKLIST_ITEM_MAX_LENGTH}
         aria-label={`Subtask ${index + 1}`}
@@ -647,7 +653,7 @@ function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPr
         // A subtask is one line of text: a pasted break becomes a space.
         onChange={(e) => setDraft(e.target.value.replace(/\r?\n/g, " "))}
         onBlur={commit}
-        onKeyDown={handleKeyDown}
+        onKeyDown={moving ? contain : handleKeyDown}
         className={cn(
           FIELD,
           item.done && draft === null && "text-muted-foreground line-through",
