@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ComponentProps } from "react";
+import { useId, useRef, useState, type ComponentProps } from "react";
 import { Check, Target } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { priorities } from "@/lib/task-state";
@@ -42,7 +42,10 @@ function Choice({ label, shortcut, level }: typeof choices[number]) {
 
 export function TaskOptions({ todo, change }: { todo: Todo; change: (changes: TaskChanges) => void }) {
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
   function choose(changes: TaskChanges) {
+    returnFocus.current = true;
     setOpen(false);
     change(changes);
   }
@@ -51,6 +54,7 @@ export function TaskOptions({ todo, change }: { todo: Todo; change: (changes: Ta
       <PopoverTrigger asChild>
         <button
           type="button"
+          ref={trigger}
           disabled={todo.id.startsWith("temp-")}
           aria-label={`Priority and focus${todo.priority ? `, priority ${todo.priority}` : ""}${todo.focused ? ", focused" : ""}`}
           title="Priority and focus"
@@ -69,6 +73,12 @@ export function TaskOptions({ todo, change }: { todo: Todo; change: (changes: Ta
         </button>
       </PopoverTrigger>
       <PopoverContent aria-label="Priority and focus" align="end" collisionPadding={8} className={panel}
+        onCloseAutoFocus={event => {
+          if (!returnFocus.current) return;
+          returnFocus.current = false;
+          event.preventDefault();
+          trigger.current?.focus({ preventScroll: true });
+        }}
         onKeyDown={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
         <button type="button" disabled={todo.completed} aria-pressed={!!todo.focused}
           className={cn(option, "disabled:opacity-50")} onClick={() => choose({focused: !todo.focused})}>
