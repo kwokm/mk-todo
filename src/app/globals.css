@@ -6,10 +6,10 @@
 
 /* A wide layout driven by a mouse, where todo rows reveal their actions on hover. Touch always shows them. */
 @custom-variant mouse (@media (width >= 48rem) and (hover: hover) and (pointer: fine));
-/* Inside a subtask or the notes, while hovered, holding focus, or with a menu open. */
-@custom-variant detail-active (&:is(:where([data-subtask], [data-notes]):is(:hover, :focus-within, :has([data-state="open"])) *));
+/* Reveal controls for the hovered or keyboard-focused detail row only. */
+@custom-variant detail-active (&:is(:where([data-subtask], [data-notes]):is(:hover, :focus-within) *));
 
-/* A subtask's menu, or Edit notes, which a mouse sees only while its line is active. It keeps its room, so revealing it never rewraps the text. */
+/* Reserve room so revealing the controls never rewraps the text. */
 @utility detail-reveal {
   @variant mouse {
     opacity: 0;

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("edit a title, add notes and subtasks, then reopen after a reload", async ({page}, info) => {
+  page.setDefaultTimeout(5500);
   const day = "2095-06-09";
   await page.clock.setFixedTime(new Date(`${day}T12:00:00`));
   const response = await page.request.post(`/api/todos/day/${day}`, { data: {text:"Pack !5"} });
@@ -39,9 +40,9 @@ test("edit a title, add notes and subtasks, then reopen after a reload", async (
     await button(/^Details:/).click();
     await expect(row.locator("strong")).toHaveText("Gate 4");
     await expect(passport).toBeChecked();
-    await button("Subtask options: Camera").click();
+    await expect(button("Move subtask 2 down")).toBeDisabled();
     const reordered = saved();
-    await page.getByRole("menuitem", {name:"Move up"}).click();
+    await button("Move subtask 2 up").click();
     expect((await (await reordered).json()).checklist[0].text).toBe("Camera");
     await expect(row.getByLabel("Subtask 1", {exact:true})).toHaveValue("Camera");
     expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);

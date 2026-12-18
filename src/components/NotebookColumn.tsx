@@ -53,7 +53,7 @@ export function NotebookColumn({
   const emptyLines = emptyLinesProp ?? Math.max(minLines - todos.length, 2);
   const [activeLineIndex, setActiveLineIndex] = useState<number | null>(null);
   const [inputText, setInputText] = useState("");
-  const outline = useOutline(containerId, todos, (text) => {
+  const outline = useOutline((text) => {
     setInputText(text);
     setActiveLineIndex(todos.length);
   });
@@ -129,7 +129,10 @@ export function NotebookColumn({
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.nativeEvent.isComposing) return;
-    if (e.key === "Tab" && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+    const tab = e.key === "Tab" && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey;
+    if (tab && inputText.trim().startsWith("# ")) return;
+    if (tab && !inputText.trim()) {
+      // Enter then Tab on a blank line still starts a child of the last task.
       // Tab can arrive before even the optimistic row has rendered.
       // Keep the same input alive so typing during the request follows it.
       const creating = lastCreated.current;
@@ -145,20 +148,20 @@ export function NotebookColumn({
         }).catch(() => {});
         return;
       }
-      const parent = outline.parentOf();
-      if (!parent) return;
+      const parent = todos.at(-1);
+      if (!parent || parent.text.startsWith("# ")) return;
       e.preventDefault();
       if (outline.addUnder(parent, inputText)) setActiveLineIndex(null);
       return;
     }
-    if (e.key === "Enter" && inputText.trim()) {
+    if ((tab || e.key === "Enter") && inputText.trim()) {
       if (!parseTitle(inputText).text) return;
       const saved = create(inputText.trim());
       setInputText("");
-      if (e.shiftKey && !inputText.trim().startsWith("# ")) {
+      if ((tab || e.shiftKey) && !inputText.trim().startsWith("# ")) {
         e.preventDefault();
         setActiveLineIndex(null);
-        void saved.then(task => outline.setRequest({id: task.id, target:{kind:"note"}})).catch(() => {});
+        void saved.then(task => outline.openDetails(task.id, { kind: "note" })).catch(() => {});
         return;
       }
       setActiveLineIndex(activeLine !== null ? activeLine + 1 : null);

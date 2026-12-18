@@ -256,6 +256,7 @@ describe("opening and closing the details", () => {
     const order = [
       button("Mark complete"),
       button(/^Details:/),
+      button("Open notes"),
       button(/^Priority and focus/),
       button("Move to another day or list"),
       button("Delete todo"),
@@ -269,7 +270,7 @@ describe("opening and closing the details", () => {
       () => button("Edit notes"),
       () => checkbox("Item a"),
       () => field("Subtask 1"),
-      () => button("Subtask options: Item a"),
+      () => button("Delete subtask 1"),
       () => field("Add subtask"),
     ]) {
       await user.tab();
@@ -344,7 +345,7 @@ describe("notes", () => {
     await user.click(button("Details: Notes"));
     button(/^Details:/).focus();
 
-    for (const name of ["Priority and focus", "Move to another day or list", "Delete todo"]) {
+    for (const name of ["Open notes", "Priority and focus", "Move to another day or list", "Delete todo"]) {
       await user.tab();
       expect(button(name)).toHaveFocus();
     }
@@ -420,16 +421,12 @@ describe("notes", () => {
     }
   });
 
-  it("undoes an edit on Escape, then closes on a second", async () => {
+  it("discards an edit and closes on Escape", async () => {
     const { user } = renderRow({ notes: "Gate 4" });
     await user.click(button("Details: Notes"));
     await user.click(button("Edit notes"));
 
     await user.type(field("Notes"), " — changed");
-    await user.keyboard("{Escape}");
-    expect(field("Notes")).toHaveValue("Gate 4");
-    expect(panel()).toBeInTheDocument();
-
     await user.keyboard("{Escape}");
     expect(panel()).not.toBeInTheDocument();
     expect(patches).toEqual([]);
@@ -590,20 +587,15 @@ describe("the checklist", () => {
     expect(patches[2]).toEqual({ checklist: [item("b"), item("c"), item("a", false, "Item a!")] });
   });
 
-  it("moves and deletes from a subtask's menu, focus landing on a neighbour", async () => {
+  it("moves and deletes inline, focus landing on a neighbour", async () => {
     const { user } = renderRow({ checklist: [item("a"), item("b"), item("c")] });
     await user.click(button(/^Details:/));
-
-    await user.click(button("Subtask options: Item a"));
-    expect(screen.getByRole("menuitem", { name: "Move up" })).toHaveAttribute("aria-disabled", "true");
-    await user.click(screen.getByRole("menuitem", { name: "Move down" }));
+    expect(screen.queryByRole("button", { name: /Subtask options/ })).not.toBeInTheDocument();
+    expect(button("Move subtask 1 up")).toBeDisabled();
+    await user.click(button("Move subtask 1 down"));
     expect(patches).toEqual([{ checklist: [item("b"), item("a"), item("c")] }]);
-    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
-
-    await user.click(button("Subtask options: Item c"));
-    expect(screen.getByRole("menuitem", { name: "Move down" })).toHaveAttribute("aria-disabled", "true");
-    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
-    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(button("Move subtask 3 down")).toBeDisabled();
+    await user.click(button("Delete subtask 3"));
     expect(patches[1]).toEqual({ checklist: [item("b"), item("a")] });
     await waitFor(() => expect(field("Subtask 2")).toHaveFocus());
     expect(field("Subtask 2")).toHaveValue("Item a");
@@ -613,8 +605,7 @@ describe("the checklist", () => {
     const { user } = renderRow({ checklist: [item("a")] });
     await user.click(button(/^Details:/));
 
-    await user.click(button("Subtask options: Item a"));
-    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+    await user.click(button("Delete subtask 1"));
     await waitFor(() => expect(field("Add subtask")).toHaveFocus());
     expect(patches).toEqual([{ checklist: [] }]);
     // The panel stays open, though the row now shows no details.
@@ -622,14 +613,11 @@ describe("the checklist", () => {
     expect(button("Add details")).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("undoes a retext on Escape, then closes on a second", async () => {
+  it("discards a retext and closes on Escape", async () => {
     const { user } = renderRow({ checklist: [item("a")] });
     await user.click(button(/^Details:/));
 
     await user.type(field("Subtask 1"), "?");
-    await user.keyboard("{Escape}");
-    expect(field("Subtask 1")).toHaveValue("Item a");
-    expect(panel()).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(panel()).not.toBeInTheDocument();
     expect(patches).toEqual([]);
@@ -681,8 +669,7 @@ describe("the checklist", () => {
     expect(screen.queryByRole("textbox", { name: "Add subtask" })).not.toBeInTheDocument();
     expect(screen.getByText(`Checklist full: ${CHECKLIST_MAX_ITEMS} subtasks`)).toBeInTheDocument();
 
-    await user.click(button("Subtask options: Item i0"));
-    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+    await user.click(button("Delete subtask 1"));
     expect(await screen.findByRole("textbox", { name: "Add subtask" })).toBeInTheDocument();
   });
 
@@ -701,8 +688,7 @@ describe("the checklist", () => {
 
     // A later delete lands focus on its neighbour; the add field that then
     // returns doesn't take it.
-    await user.click(button("Subtask options: Item i0"));
-    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+    await user.click(button("Delete subtask 1"));
     expect(await screen.findByRole("textbox", { name: "Add subtask" })).toBeInTheDocument();
     await waitFor(() => expect(field("Subtask 1")).toHaveFocus());
     expect(field("Subtask 1")).toHaveValue("Item i1");
@@ -728,15 +714,13 @@ describe("dragging never starts from the details", () => {
       button("Edit notes"),
       checkbox("Item a"),
       field("Subtask 1"),
-      button("Subtask options: Item a"),
+      button("Delete subtask 1"),
       field("Add subtask"),
     ];
     for (const part of parts) fire(part);
     expect(reached).not.toHaveBeenCalled();
 
-    // A key on the trigger may already have opened its menu.
-    if (!screen.queryByRole("menu")) await user.click(button("Subtask options: Item a"));
-    fire(screen.getByRole("menuitem", { name: "Delete" }));
+    await user.click(button("Delete subtask 1"));
     expect(reached).not.toHaveBeenCalled();
   });
 
@@ -760,12 +744,49 @@ it("inserts a sibling after the current item and saves the next draft on blur", 
   await waitFor(() => expect(cached().checklist?.map(i=>i.text)).toEqual(["Item a","Passport","Tickets","Item b"]));
 });
 
-it("offers an optional note and hides the empty editor on blur", async () => {
-  const {user} = renderRow();
+it("keeps the notes button on the parent, with an empty notes field above the subtasks", async () => {
+  const { user } = renderRow();
   await user.click(button("Add details"));
-  expect(screen.queryByRole("textbox", {name:"Notes"})).toBeNull();
+  expect(panel()).not.toContainElement(button("Add note"));
+  expect(field("Notes")).toBeVisible();
   await user.click(button("Add note"));
   expect(field("Notes")).toHaveFocus();
   await user.click(field("Add subtask"));
-  expect(screen.queryByRole("textbox", {name:"Notes"})).toBeNull();
+  expect(field("Notes")).toBeVisible();
+  await user.click(document.body);
+  expect(panel()).not.toBeInTheDocument();
+});
+
+it("tabs from the title through notes to Add subtask and back without changing nesting", async () => {
+  const { user } = renderRow({ notes: "Gate 4", checklist: [item("a")] });
+  await user.click(screen.getByText("Pack for the trip"));
+  expect(panel()).toBeNull();
+  await user.tab();
+  expect(field("Notes")).toHaveFocus();
+  expect(field("Notes")).toHaveValue("Gate 4");
+  await user.tab();
+  expect(field("Add subtask")).toHaveFocus();
+  await user.tab({ shift: true });
+  expect(field("Notes")).toHaveFocus();
+  await user.tab({ shift: true });
+  expect(field("Edit task")).toHaveFocus();
+  expect(patches).toEqual([]);
+});
+
+it("keeps saved rows usable after clicking away, then collapses with the chevron", async () => {
+  const { user } = renderRow({ notes: "Gate 4", checklist: [item("a")] });
+  await user.click(button(/^Details:/));
+  await user.type(field("Add subtask"), "Camera");
+  await user.click(document.body);
+  await waitFor(() => expect(field("Subtask 2")).toHaveValue("Camera"));
+  expect(screen.queryByText("Gate 4")).toBeNull();
+  expect(screen.queryByPlaceholderText("Add subtask")).toBeNull();
+  expect(button("Open notes")).toBeVisible();
+  await user.click(checkbox("Camera"));
+  await waitFor(() => expect(checkbox("Camera")).toBeChecked());
+  await user.click(field("Subtask 1"));
+  await user.keyboard("{Enter}");
+  expect(field("Add subtask")).toHaveFocus();
+  await user.click(button(/^Details:/));
+  expect(panel()).toBeNull();
 });

@@ -51,46 +51,57 @@ test("outline moves preserve order and completion and reject stale or lossy move
   }
 });
 
-test("Tab and Shift+Tab move a task and Shift+Enter opens a note", async ({ page }, info) => {
+test("Tab opens notes, then the subtask draft, and click-away keeps saved rows", async ({ page }, info) => {
   const date = `2096-05-${info.project.name === "desktop" ? 14 : info.project.name === "mobile" ? 16 : 18}`;
-  const {add, read, cleanup, prefix} = await notebook(page.request, date);
+  const {add, read, cleanup} = await notebook(page.request, date);
   await page.clock.setFixedTime(new Date(`${date}T12:00:00`));
   try {
     const parent = await add("Trip");
-    const child = await add("Passport");
+    const other = await add("Tomorrow");
     await page.goto("/");
     const row = page.locator(`[data-todo-id="${parent.id}"]`);
-    await page.getByText(child.text,{exact:true}).click();
-    await page.getByLabel("Edit task").press("Tab");
-    const first = row.getByLabel("Subtask 1", {exact:true});
-    await expect(first).toBeFocused();
-    await expect(first).toHaveValue(child.text);
-    await first.press("Enter");
-    const next = row.getByLabel("Add subtask");
-    await expect(next).toBeFocused();
-    await next.fill("Camera");
-    await row.getByText(parent.text, {exact:true}).click();
-    await page.getByLabel("Edit task").press("Shift+Enter");
     const note = row.getByRole("textbox", {name:"Notes"});
+    const next = row.getByLabel("Add subtask");
+    const first = row.getByLabel("Subtask 1", {exact:true});
+    await row.getByText(parent.text, {exact:true}).click();
+    const title = row.getByLabel("Edit task");
+    await expect(next).toHaveCount(0);
+    await title.press("Tab");
     await expect(note).toBeFocused();
     await note.fill("Gate 4");
-    await note.press("Control+Enter");
-    await expect.poll(async () => (await read())[0]).toMatchObject({notes:"Gate 4",checklist:[{text:child.text},{text:"Camera"}]});
-    await first.fill("Renew " + child.text);
-    await first.press("Shift+Tab");
-    await expect(page.getByLabel("Edit task")).toHaveValue("Renew " + child.text);
+    await note.press("Tab");
+    await expect(next).toBeFocused();
+    await next.fill("Passport");
+    await next.press("Enter");
+    await next.fill("Camera");
+    const outside = page.getByText(other.text, {exact:true});
+    if (info.project.name === "mobile") await outside.tap();
+    else await outside.click();
+    await expect(page.getByLabel("Edit task")).toHaveValue(other.text);
+    await expect(next).toHaveCount(0);
+    await expect(row.getByText("Gate 4")).toHaveCount(0);
+    await expect(first).toHaveValue("Passport");
+    await expect.poll(async () => (await read())[0]).toMatchObject({notes:"Gate 4",checklist:[{text:"Passport"},{text:"Camera"}]});
     await page.getByLabel("Edit task").press("Escape");
-    await page.reload();
-    await row.getByRole("button", {name:/^Details:/}).click();
-    await expect(row.getByText("Gate 4")).toBeVisible();
-    await expect(first).toHaveValue("Camera");
-    await expect(page.getByText("Renew Passport " + prefix,{exact:true})).toBeVisible();
+    await row.getByRole("button", {name:"Open notes"}).click();
+    await expect(note).toHaveValue("Gate 4");
+    await note.press("Tab");
+    await expect(next).toBeFocused();
+    await next.press("Shift+Tab");
+    await expect(note).toBeFocused();
+    await note.press("Shift+Tab");
+    await expect(title).toBeFocused();
+    await title.press("Tab");
+    await note.press("Escape");
+    await expect(first).toHaveCount(0);
+    await expect(row.getByRole("button", {name:/^Details:/})).toBeFocused();
+    expect(await read()).toHaveLength(2);
   } finally {
     await cleanup();
   }
 });
 
-test("create a note, indent a draft and drag siblings without moving the parent", async ({page}, info) => {
+test("create a note with Tab and drag siblings without moving the parent", async ({page}, info) => {
   const date = `2096-06-${info.project.name === "desktop" ? 14 : info.project.name === "mobile" ? 16 : 18}`;
   const {read, cleanup, prefix} = await notebook(page.request, date);
   await page.clock.setFixedTime(new Date(`${date}T12:00:00`));
@@ -100,17 +111,14 @@ test("create a note, indent a draft and drag siblings without moving the parent"
     await column.locator(".empty-line").first().click();
     const draft = column.getByLabel("New task");
     await draft.fill("Trip " + prefix);
-    await draft.press("Shift+Enter");
+    await draft.press("Tab");
     const note = column.getByRole("textbox", {name:"Notes"});
     await expect(note).toBeFocused();
     await note.fill("Bring ID");
-    await note.press("Control+Enter");
-    await column.locator(".empty-line").first().click();
-    await draft.fill("Passport");
-    await draft.press("Tab");
+    await note.press("Tab");
     const add = column.getByLabel("Add subtask");
     await expect(add).toBeFocused();
-    await expect(add).toHaveValue("Passport");
+    await add.fill("Passport");
     await add.press("Enter");
     await add.fill("Hat");
     await add.press("Enter");
@@ -128,10 +136,9 @@ test("create a note, indent a draft and drag siblings without moving the parent"
       notes:"Bring ID", checklist:[{text:"Hat"},{text:"Passport"}],
     });
     await expect(column.locator("[data-todo-id]")).toHaveCount(1);
-    await add.fill("Top level " + prefix);
     await add.press("Shift+Tab");
-    await expect(draft).toHaveValue("Top level " + prefix);
-    await draft.press("Escape");
+    await expect(note).toBeFocused();
+    await note.press("Escape");
   } finally {
     await cleanup();
   }

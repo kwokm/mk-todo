@@ -94,10 +94,6 @@ type Ledger = {
 
 const ledgers = new WeakMap<QueryClient, Map<string, Ledger>>();
 
-export function hasPendingDetails(client: QueryClient, id: string) {
-  return !!ledgers.get(client)?.get(id)?.pending.length;
-}
-
 function ledgersOf(queryClient: QueryClient): Map<string, Ledger> {
   let map = ledgers.get(queryClient);
   if (!map) ledgers.set(queryClient, (map = new Map()));

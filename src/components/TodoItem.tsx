@@ -11,7 +11,7 @@ import { editTitle, titleChanges } from "@/lib/task-state";
 import { cn } from "@/lib/utils";
 import { renderMarkdown } from "@/lib/markdown";
 import type { TaskChanges, Todo } from "@/lib/types";
-import { Check, X, Undo2 } from "lucide-react";
+import { Check, X, Undo2, StickyNote } from "lucide-react";
 import { MoveToMenu } from "@/components/MoveToMenu";
 import { FLASH_TODO_EVENT, type FlashTodoDetail } from "@/lib/flash";
 
@@ -43,35 +43,78 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
 
   const outline = useContext(OutlineContext);
   const [panel, setPanel] = useState<Destination | null>(null);
-  const detailsOpen = panel !== null;
-  const moving = outline?.moving === todo.id;
-  const indentable = !!outline?.parentOf(todo.id) && !hasDetails(todo) && !todo.priority && !todo.focused;
+  const selected = !!panel && panel.kind !== "expanded";
+  const detailsOpen = selected || (panel?.kind === "expanded" && !!todo.checklist?.length);
   const detailsId = useId();
   const detailsToggle = useRef<HTMLButtonElement>(null);
+  const noteToggle = useRef<HTMLButtonElement>(null);
+  const restoreToggle = useRef(false);
   const canExpand = !!source && !todo.id.startsWith("temp-");
   const filled = hasDetails(todo);
+  const caret = useRef(0);
+
   function toggleDetails() {
     if (editing) saveEdit();
-    setPanel(detailsOpen ? null : {kind:"title"});
+    setPanel(detailsOpen ? null : { kind: "selected" });
   }
 
-  const caret = useRef(0);
-  const editors = outline?.editors;
+  function openNotes() {
+    if (editing) saveEdit();
+    setPanel({ kind: "note" });
+  }
+
+  function returnToTitle() {
+    const value = editTitle(todo);
+    caret.current = value.length;
+    setEditText(value);
+    setEditing(true);
+  }
+
+  function dismissDetails() {
+    restoreToggle.current = true;
+    setPanel(null);
+  }
+
   useLayoutEffect(() => {
-    if (!editors) return;
-    const registry = editors.current;
-    registry.set(todo.id, target => {
-      if (target.kind === "title") {
-        const value = editTitle(todo);
-        caret.current = value.length;
-        setEditText(value);
-        setEditing(true);
-      } else {
-        setPanel(target);
+    if (!detailsOpen && restoreToggle.current) {
+      restoreToggle.current = false;
+      detailsToggle.current?.focus();
+    }
+  }, [detailsOpen]);
+
+  const register = outline?.register;
+  useLayoutEffect(() => register?.(todo.id, setPanel), [register, todo.id]);
+
+  useEffect(() => {
+    if (!selected) return;
+    // Wait for the click, so hiding the editors can't move the next row
+    // between pointer down and up. Keyboard focus can leave immediately.
+    let pressing = false;
+    function pointerDown() { pressing = true; }
+    function endPress() { pressing = false; }
+    function leave(event: Event) {
+      const row = wrapperRef.current;
+      if (event.type === "click") pressing = false;
+      if (pressing || !row || row.contains(event.target as Node)) return;
+      if (row.contains(document.activeElement) && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
       }
-    });
-    return () => { registry.delete(todo.id); };
-  }, [editors, todo]);
+      setPanel({ kind: "expanded" });
+    }
+    document.addEventListener("pointerdown", pointerDown, true);
+    document.addEventListener("keydown", endPress, true);
+    document.addEventListener("pointercancel", endPress, true);
+    document.addEventListener("click", leave, true);
+    document.addEventListener("focusin", leave, true);
+    return () => {
+      document.removeEventListener("pointerdown", pointerDown, true);
+      document.removeEventListener("keydown", endPress, true);
+      document.removeEventListener("pointercancel", endPress, true);
+      document.removeEventListener("click", leave, true);
+      document.removeEventListener("focusin", leave, true);
+    };
+  }, [selected]);
+
   useLayoutEffect(() => {
     if (editing) {
       inputRef.current?.focus();
@@ -149,10 +192,10 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     // sortable wrapper doesn't hijack Space / arrow keys while editing.
     e.stopPropagation();
 
-    if (e.nativeEvent.isComposing || moving) return;
-    if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && indentable && canExpand && !isHeader) {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && canExpand && !isHeader && !editText.trim().startsWith("# ")) {
       e.preventDefault();
-      void outline?.indent(todo, editText);
+      openNotes();
       return;
     }
     if (e.key === "Enter") {
@@ -162,6 +205,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     }
     if (e.key === "Escape") {
       cancelEdit();
+      if (detailsOpen) dismissDetails();
     }
   }
 
@@ -195,6 +239,22 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           <DetailsGlyph className={cn("size-3.5", detailsOpen && "rotate-90")} />
         </button>
       ) : null}
+      {canExpand && !isHeader && (
+        <button
+          ref={noteToggle}
+          type="button"
+          aria-label={todo.notes ? "Open notes" : "Add note"}
+          title={todo.notes ? "Open notes" : "Add note"}
+          aria-controls={detailsOpen ? detailsId : undefined}
+          onClick={openNotes}
+          className={cn(
+            "flex size-11 mouse:size-5 shrink-0 items-center justify-center rounded-sm text-white/60 hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400",
+            !todo.notes && "mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+          )}
+        >
+          <StickyNote className="size-3.5" />
+        </button>
+      )}
       {!editing && !isHeader && (
         <TaskOptions todo={todo} change={changes => onUpdate(todo.id, changes)} />
       )}
@@ -240,17 +300,16 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   return (
     <div
       ref={wrapperRef}
-      aria-busy={moving || undefined}
       data-todo-id={todo.id}
       data-todo-source={source}
       data-focused={todo.focused || undefined}
       data-priority={todo.priority ?? undefined}
-      className={cn("@container min-w-0", moving && "pointer-events-none opacity-60", flashing && "animate-flash")}
+      className={cn("@container min-w-0", flashing && "animate-flash")}
     >
       {/* One line is 32px (4px + 24px leading + 4px). Long text wraps and the
           row grows with it; controls stay centred on the first line. */}
       <div className={cn(
-        "group flex min-h-8 items-start gap-x-1 overflow-hidden px-1 transition-colors duration-150 @max-[300px]:pointer-coarse:flex-wrap",
+        "group flex min-h-8 items-start gap-x-1 overflow-hidden px-1 transition-colors duration-150 @max-[350px]:pointer-coarse:flex-wrap",
         editing ? "bg-white/[0.02]" :
           todo.focused ? "bg-purple-500/15 shadow-[inset_3px_0_0_#c084fc]" : "hover:bg-[#111]"
       )}>
@@ -281,14 +340,13 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
         {editing ? (
           <TaskInput
             aria-label="Edit task"
-            readOnly={moving}
             completed={todo.completed}
             ref={inputRef}
             type="text"
             value={editText}
             onValueChange={setEditText}
             onKeyDown={handleKeyDown}
-            onBlur={moving ? undefined : saveEdit}
+            onBlur={saveEdit}
             className="min-w-0 flex-1 border-l-2 border-primary bg-transparent pl-0.5 pr-1 py-2.5 mouse:py-1 text-[15px] leading-6 text-white/90 outline-none"
           />
         ) : isHeader ? (
@@ -312,10 +370,10 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
         )}
 
         <div
-          className="flex h-11 shrink-0 items-center mouse:h-8 @max-[300px]:pointer-coarse:w-full @max-[300px]:pointer-coarse:justify-end"
+          className="flex h-11 shrink-0 items-center mouse:h-8 @max-[350px]:pointer-coarse:w-full @max-[350px]:pointer-coarse:justify-end"
           onMouseDownCapture={e => {
             // Keep a title blur from shifting the details button under the pointer.
-            if (editing && detailsToggle.current?.contains(e.target as Node)) e.preventDefault();
+            if (editing && (detailsToggle.current?.contains(e.target as Node) || noteToggle.current?.contains(e.target as Node))) e.preventDefault();
           }}
           onPointerDown={contain}
           onMouseDown={contain}
@@ -324,23 +382,22 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             contain(e);
             if (e.key !== "Escape") return;
             if (confirmingDelete) keepTodo(true);
-            else if (e.target === detailsToggle.current) setPanel(null);
+            else if (detailsOpen) dismissDetails();
           }}
         >
           {actions}
         </div>
       </div>
-      {detailsOpen && source && (
+      {detailsOpen && panel && source && (
         <DetailsPanel
           id={detailsId}
           todo={todo}
           source={source}
           target={panel}
-          onIndent={indentable ? () => void outline?.indent(todo, todo.text) : undefined}
-          onClose={() => {
-            setPanel(null);
-            detailsToggle.current?.focus();
-          }}
+          onNotes={openNotes}
+          onTitle={returnToTitle}
+          onSelect={() => setPanel({ kind: "selected" })}
+          onClose={dismissDetails}
         />
       )}
     </div>

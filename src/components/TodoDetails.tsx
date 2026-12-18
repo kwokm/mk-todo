@@ -12,18 +12,12 @@ import {
   type MouseEvent,
   type Ref,
 } from "react";
-import { ChevronRight, Check, Ellipsis, Pencil, Plus, GripVertical, IndentIncrease, StickyNote } from "lucide-react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { ChevronRight, Check, Pencil, Plus, GripVertical, ArrowUp, ArrowDown, X, StickyNote } from "lucide-react";
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS as DndCSS } from "@dnd-kit/utilities";
 import { OutlineContext, type Destination } from "@/hooks/useOutline";
-import { MenuScrim, contain } from "@/components/MenuScrim";
+import { contain } from "@/components/MenuScrim";
 import { useUpdateDetails, type DetailsOp } from "@/hooks/useUpdateDetails";
 import {
   CHECKLIST_ITEM_MAX_LENGTH,
@@ -52,11 +46,11 @@ export function describeDetails(todo: Pick<Todo, "notes" | "checklist">): string
 const CONTROL = "flex size-11 shrink-0 items-center justify-center rounded-sm mouse:mt-1.5 mouse:size-5";
 const FOCUS_RING = "outline-none focus-visible:ring-1 focus-visible:ring-white/40";
 
-/** The panel's one body style: a 32px line, dimmer and smaller than a todo's. */
-const FIELD = cn(
-  "min-w-0 flex-1 rounded-sm bg-transparent px-1 py-2.5 mouse:py-1 text-sm leading-6 text-white/80 placeholder:text-white/45",
-  FOCUS_RING
-);
+const FIELD = "min-w-0 flex-1 bg-transparent px-1 py-2.5 mouse:py-1 text-[15px] leading-6 text-white/90 placeholder:text-white/50 outline-none focus:border-l-2 focus:border-primary focus:pl-0.5";
+
+function plainTab(e: KeyboardEvent) {
+  return e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey;
+}
 
 /**
  * A one-line textarea that grows with its text, never showing a handle or a
@@ -105,8 +99,8 @@ interface DetailsIndicatorProps {
 }
 
 /**
- * A row's quiet sign that it holds details, set after its text: the checklist's
- * `done/total`, else a notes glyph. Pressing it opens and closes the panel.
+ * The chevron carries the checklist count. Interactive rows have a separate
+ * note button, while the drag overlay keeps a static notes glyph.
  */
 export function DetailsIndicator({
   todo,
@@ -126,7 +120,7 @@ export function DetailsIndicator({
   const content = (
     <>
       <DetailsGlyph className={cn("size-3.5", expanded && "rotate-90")} />
-      {progress ? formatProgress(progress) : <StickyNote className="size-3" />}
+      {progress ? formatProgress(progress) : !onToggle && <StickyNote className="size-3" />}
     </>
   );
 
@@ -145,7 +139,6 @@ export function DetailsIndicator({
       aria-expanded={expanded}
       aria-controls={expanded ? controls : undefined}
       onClick={(e) => {
-        // The text it sits in starts an edit on a click.
         e.stopPropagation();
         onToggle();
       }}
@@ -167,37 +160,35 @@ interface DetailsPanelProps {
   todo: Todo;
   source: string;
   target: Destination;
-  onIndent?: () => void;
+  onTitle: () => void;
+  onNotes: () => void;
+  onSelect: () => void;
   /** Close the panel, handing focus back to what opened it. */
   onClose: () => void;
 }
 
 /**
  * A todo's notes and checklist, opened beneath its line. Presses and keys
- * stay inside, so nothing here drags the row. Escape closes it, once a field
- * has nothing of its own to undo.
+ * stay inside, so nothing here drags the row. Escape dismisses the editors.
  */
-export function DetailsPanel({ id, todo, source, target, onIndent, onClose }: DetailsPanelProps) {
+export function DetailsPanel({ id, todo, source, target, onTitle, onNotes, onSelect, onClose }: DetailsPanelProps) {
   const update = useUpdateDetails(todo.id);
-  const [addingNote, setAddingNote] = useState(target.kind === "note");
-  const [previous, setPrevious] = useState(target);
-  if (previous !== target) {
-    setPrevious(target);
-    setAddingNote(target.kind === "note");
-  }
-  const showNote = addingNote || !!todo.notes;
+  const selected = target.kind !== "expanded";
+  const addRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const outline = useContext(OutlineContext);
   const edit = (op: DetailsOp) => update.mutate({ source, op });
 
   return (
     <div
       id={id}
+      ref={panelRef}
       role="group"
       aria-label="Details"
       data-details-panel=""
       onKeyDown={(e) => {
         contain(e);
-        if (e.key === "Escape" && !e.defaultPrevented) {
+        if (e.key === "Escape" && !e.nativeEvent.isComposing && !e.defaultPrevented) {
           e.preventDefault();
           onClose();
         }
@@ -205,34 +196,28 @@ export function DetailsPanel({ id, todo, source, target, onIndent, onClose }: De
       onPointerDown={contain}
       onMouseDown={contain}
       onTouchStart={contain}
-      className="cursor-auto pr-1 pb-1 pl-6 mouse:pl-4"
+      className="cursor-auto pl-11 mouse:pl-5"
     >
-      <Notes
-        notes={todo.notes ?? ""}
-        adding={addingNote}
-        onFinish={() => setAddingNote(false)}
-        onSave={(notes) => edit({ type: "notes", notes })}
-      />
+      {selected && (
+        <Notes
+          notes={todo.notes ?? ""}
+          adding={target.kind === "note"}
+          onFinish={onSelect}
+          onTab={backwards => {
+            if (backwards) onTitle();
+            else moveCaretToEnd(addRef.current ?? panelRef.current?.querySelector<HTMLTextAreaElement>("[data-subtask] textarea"));
+          }}
+          onSave={(notes) => edit({ type: "notes", notes })}
+        />
+      )}
       <Checklist
-        moving={outline?.moving === todo.id}
         target={target}
+        addRef={addRef}
         items={todo.checklist ?? []}
         onEdit={edit}
-        onPromote={outline ? (item, text) => void outline.promote(todo, item, text) : undefined}
+        onNotes={onNotes}
+        onSelect={onSelect}
         onExit={outline?.newLine}
-        actions={<>
-          {!showNote && (
-            <button type="button" aria-label="Add note" title="Add note (Shift+Enter)"
-              className={cn(CONTROL, FOCUS_RING, "text-white/60 hover:text-white")}
-              onClick={() => setAddingNote(true)}>
-              <StickyNote className="size-3.5" />
-            </button>
-          )}
-          {onIndent && <button type="button" aria-label="Indent under task above" title="Indent under task above (Tab)"
-            className={cn(CONTROL, FOCUS_RING, "text-white/60 hover:text-white")} onClick={onIndent}>
-            <IndentIncrease className="size-3.5" />
-          </button>}
-        </>}
       />
     </div>
   );
@@ -262,11 +247,13 @@ function moveCaretToEnd(field: HTMLTextAreaElement | HTMLInputElement | null | u
 function Notes({
   notes,
   adding,
+  onTab,
   onFinish,
   onSave,
 }: {
   notes: string;
   adding: boolean;
+  onTab: (backwards: boolean) => void;
   onFinish: () => void;
   onSave: (notes: string) => void;
 }) {
@@ -317,13 +304,12 @@ function Notes({
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing) return;
-    if (e.key === "Escape" && draft !== null && draft !== notes) {
-      // Undo the edit first; a second Escape closes the panel.
+    if (plainTab(e)) {
       e.preventDefault();
-      setDraft(notes);
+      onTab(e.shiftKey);
     } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
-      // Only notes that will read get Edit notes back; blank ones stay a field.
+      // A blank note stays a field, so it has no Edit button to focus.
       if (!tooLong && draft?.trim()) focusOnSwap.current = "edit";
       e.currentTarget.blur();
     }
@@ -337,10 +323,9 @@ function Notes({
     beginEdit(caretAtPoint(e.currentTarget, notes, e.clientX, e.clientY));
   }
 
-  if (!notes && !editing && !adding) return null;
 
   return (
-    <div data-notes="" className="ml-6 flex items-start gap-2 mouse:ml-3">
+    <div data-notes="" className="flex items-start gap-2 pl-2 pr-1">
       {reading ? (
         // Plain text, never a control: its links are the only stops in it.
         <div
@@ -368,7 +353,7 @@ function Notes({
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
           onKeyDown={handleKeyDown}
-          className={cn(FIELD, tooLong && "ring-1 ring-red-400/60")}
+          className={cn(FIELD, "text-sm text-white/80", tooLong && "ring-1 ring-red-400/60")}
         />
       )}
       {showCount && <LimitCount id={countId} length={draft.length} max={NOTES_MAX_LENGTH} />}
@@ -397,18 +382,19 @@ function Notes({
 /** One draft line, normally at the end. Enter on an existing row positions
  * it just below that row, without committing a blank item to the server. */
 function Checklist({
-  items, target, actions, onEdit, onPromote, onExit, moving,
+  items, target, addRef, onEdit, onNotes, onSelect, onExit,
 }: {
-  moving: boolean;
   items: readonly ChecklistItem[];
   target: Destination;
-  actions: React.ReactNode;
+  addRef: React.RefObject<HTMLInputElement | null>;
   onEdit: (op: DetailsOp) => void;
-  onPromote?: (item: ChecklistItem, text: string) => void;
+  onNotes: () => void;
+  onSelect: () => void;
   onExit?: (text: string) => void;
 }) {
+  const selected = target.kind !== "expanded";
   const fields = useRef(new Map<string, HTMLTextAreaElement>());
-  const addRef = useRef<HTMLInputElement>(null);
+  const focusNew = useRef(false);
   const [newText, setNewText] = useState("");
   const [after, setAfter] = useState<string>();
   const [lastTarget, setLastTarget] = useState<Destination | null>(null);
@@ -425,9 +411,11 @@ function Checklist({
   }
 
   useLayoutEffect(() => {
-    if (target.kind === "add") moveCaretToEnd(addRef.current);
-    if (target.kind === "item") moveCaretToEnd(fields.current.get(target.id));
-  }, [target]);
+    if (target.kind === "add" || focusNew.current) {
+      focusNew.current = false;
+      moveCaretToEnd(addRef.current);
+    }
+  }, [target, addRef]);
 
   function focusField(id?: string) {
     moveCaretToEnd(id ? fields.current.get(id) : addRef.current);
@@ -449,21 +437,15 @@ function Checklist({
       if (newText.trim()) add(true);
       else if (onExit) onExit("");
       else e.currentTarget.blur();
-    } else if (e.key === "Tab" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && onExit) {
+    } else if (plainTab(e) && e.shiftKey) {
       e.preventDefault();
-      setNewText("");
-      setAfter(undefined);
-      onExit(newText);
-    } else if (e.key === "Escape" && newText) {
-      e.preventDefault();
-      setNewText("");
+      onNotes();
     }
   }
 
   const rows = items.map((item, index) => (
     <Subtask
       key={item.id}
-      moving={moving}
       item={item}
       index={index}
       count={items.length}
@@ -472,13 +454,17 @@ function Checklist({
         else fields.current.delete(item.id);
       }}
       onEdit={onEdit}
-      onPromote={onPromote}
+      onPrevious={() => index ? focusField(items[index - 1].id) : onNotes()}
       onNext={() => {
         if (full && index === items.length - 1) return false;
         if (full) focusField(items[index + 1].id);
         else {
           setAfter(index < items.length - 1 ? item.id : undefined);
-          focusField();
+          if (selected) focusField();
+          else {
+            focusNew.current = true;
+            onSelect();
+          }
         }
         return true;
       }}
@@ -486,8 +472,8 @@ function Checklist({
     />
   ));
   const index = items.findIndex(item => item.id === after);
-  rows.splice(index < 0 ? rows.length : index + 1, 0,
-    <li key=":new" className="flex min-h-8 items-start gap-1 text-white/60">
+  if (selected) rows.splice(index < 0 ? rows.length : index + 1, 0,
+    <li key=":new" className="flex min-h-8 items-start gap-x-1 px-1 text-white/60">
       {full ? (
         <p className={cn(META, "flex-1 px-1 py-1")}>Checklist full: {CHECKLIST_MAX_ITEMS} subtasks</p>
       ) : (
@@ -526,7 +512,6 @@ function Checklist({
           )}
         </>
       )}
-      {!newText && actions}
     </li>
   );
 
@@ -545,19 +530,18 @@ function Checklist({
 }
 
 interface SubtaskProps {
-  moving: boolean;
   item: ChecklistItem;
   index: number;
   count: number;
   register: (field: HTMLTextAreaElement | null) => void;
   onEdit: (op: DetailsOp) => void;
-  onPromote?: (item: ChecklistItem, text: string) => void;
+  onPrevious: () => void;
   onNext: () => boolean;
   /** Removed: focus a neighbour. */
   onRemoved: () => void;
 }
 
-function Subtask({ item, index, count, moving, register, onEdit, onNext, onRemoved, onPromote }: SubtaskProps) {
+function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPrevious }: SubtaskProps) {
   const {attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging} =
     useSortable({id:item.id, disabled:count < 2});
   const [draft, setDraft] = useState<string | null>(null);
@@ -568,8 +552,7 @@ function Subtask({ item, index, count, moving, register, onEdit, onNext, onRemov
 
   /** Save the retext, if it says something new; blank reverts. An overlong one stays, marked. */
   function commit() {
-    // Promotion already sends the current draft with the move.
-    if (moving || draft === null || tooLong) return;
+    if (draft === null || tooLong) return;
     const trimmed = draft.trim();
     if (trimmed && trimmed !== item.text) onEdit({ type: "rename", itemId: item.id, text: trimmed });
     setDraft(null);
@@ -585,16 +568,13 @@ function Subtask({ item, index, count, moving, register, onEdit, onNext, onRemov
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing) return;
-    if (e.key === "Tab" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && onPromote) {
+    if (plainTab(e) && e.shiftKey) {
       e.preventDefault();
-      onPromote(item, text);
+      onPrevious();
     } else if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       // The last subtask of a full checklist has no add field below: just leave, saving.
       if (!onNext()) e.currentTarget.blur();
-    } else if (e.key === "Escape" && draft !== null && draft !== item.text) {
-      e.preventDefault();
-      setDraft(item.text);
     } else if (e.key === "Backspace" && text === "") {
       e.preventDefault();
       setDraft(null);
@@ -611,11 +591,11 @@ function Subtask({ item, index, count, moving, register, onEdit, onNext, onRemov
   return (
     <li ref={setNodeRef} data-subtask=""
       style={{transform:DndCSS.Transform.toString(transform), transition}}
-      className={cn("relative flex min-h-8 items-start gap-1", isDragging && "z-10 bg-[#222]")}>
+      className={cn("relative flex min-h-8 items-start gap-x-1 px-1 hover:bg-[#111] focus-within:bg-white/[0.02] @max-[336px]:pointer-coarse:flex-wrap", isDragging && "z-10 bg-[#222]")}>
       {count > 1 && (
         <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners}
           tabIndex={-1} aria-label={`Drag subtask ${index + 1}`}
-          className={cn(CONTROL, "detail-reveal touch-none cursor-grab text-white/50 active:cursor-grabbing mouse:absolute mouse:-left-4 mouse:w-4")}>
+          className={cn(CONTROL, "detail-reveal touch-none cursor-grab text-white/50 active:cursor-grabbing absolute -left-11 mouse:-left-5")}>
           <GripVertical className="size-3.5" />
         </button>
       )}
@@ -626,22 +606,14 @@ function Subtask({ item, index, count, moving, register, onEdit, onNext, onRemov
         aria-label={item.text}
         onClick={() => onEdit({ type: "toggle", itemId: item.id, done: !item.done })}
         className={cn(
-          CONTROL,
-          FOCUS_RING
+          CONTROL, FOCUS_RING,
+          item.done ? "text-primary" : "detail-reveal text-white/60 hover:text-white"
         )}
       >
-        <span
-          className={cn(
-            "flex size-3.5 items-center justify-center rounded-[3px] border transition-colors duration-150",
-            item.done ? "border-[#9333ea] bg-[#9333ea]/20 text-purple-300" : "border-white/40"
-          )}
-        >
-          {item.done && <Check className="size-2.5" strokeWidth={3} />}
-        </span>
+        <Check className="size-3" />
       </button>
       <GrowingTextarea
         ref={register}
-        readOnly={moving}
         value={text}
         maxLength={CHECKLIST_ITEM_MAX_LENGTH}
         aria-label={`Subtask ${index + 1}`}
@@ -653,7 +625,7 @@ function Subtask({ item, index, count, moving, register, onEdit, onNext, onRemov
         // A subtask is one line of text: a pasted break becomes a space.
         onChange={(e) => setDraft(e.target.value.replace(/\r?\n/g, " "))}
         onBlur={commit}
-        onKeyDown={moving ? contain : handleKeyDown}
+        onKeyDown={handleKeyDown}
         className={cn(
           FIELD,
           item.done && draft === null && "text-muted-foreground line-through",
@@ -661,92 +633,26 @@ function Subtask({ item, index, count, moving, register, onEdit, onNext, onRemov
         )}
       />
       {showCount && <LimitCount id={countId} length={text.length} max={CHECKLIST_ITEM_MAX_LENGTH} />}
-      <SubtaskMenu
-        item={item}
-        index={index}
-        count={count}
-        onMove={move}
-        onPromote={onPromote && (() => onPromote(item, text))}
-        onRemove={remove}
-        onRemoved={onRemoved}
-      />
-    </li>
-  );
-}
-
-function SubtaskMenu({
-  item,
-  index,
-  count,
-  onMove,
-  onPromote,
-  onRemove,
-  onRemoved,
-}: {
-  item: ChecklistItem;
-  index: number;
-  count: number;
-  onMove: (toIndex: number) => void;
-  onPromote?: () => void;
-  onRemove: () => void;
-  onRemoved: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  // Removing takes the trigger with it, so focus goes to a neighbour instead.
-  const removed = useRef(false);
-  const ITEM = "min-h-11 text-white/70 focus:bg-white/10 focus:text-white";
-
-  return (
-    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Subtask options: ${item.text}`}
-          className={cn(
-            CONTROL,
-            "detail-reveal text-white/55 transition-colors duration-150 hover:text-white/80 focus-visible:text-white data-[state=open]:text-white/80 mouse:text-white/50",
-            FOCUS_RING
-          )}
-        >
-          <Ellipsis className="size-3" />
+      <div className="detail-reveal flex shrink-0 text-white/60 @max-[336px]:pointer-coarse:w-full @max-[336px]:pointer-coarse:justify-end">
+        <button type="button" disabled={index === 0} aria-label={`Move subtask ${index + 1} up`}
+          title="Move up" className={cn(CONTROL, FOCUS_RING, "hover:text-white disabled:opacity-30")}
+          onClick={() => move(index - 1)}>
+          <ArrowUp className="size-3" />
         </button>
-      </DropdownMenuTrigger>
-      <MenuScrim open={open} onClose={() => setOpen(false)} />
-      <DropdownMenuContent
-        align="end"
-        onPointerDownOutside={(e) => e.preventDefault()}
-        onCloseAutoFocus={(e) => {
-          if (!removed.current) return;
-          removed.current = false;
-          e.preventDefault();
-          onRemoved();
-        }}
-        onKeyDown={contain}
-        onMouseDown={contain}
-        onTouchStart={contain}
-        className="border-[#1a1a1a] bg-[#0a0a0a]"
-      >
-        {onPromote && <DropdownMenuItem onSelect={onPromote} className={ITEM}>Make task</DropdownMenuItem>}
-        <DropdownMenuItem disabled={index === 0} onSelect={() => onMove(index - 1)} className={ITEM}>
-          Move up
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={index === count - 1}
-          onSelect={() => onMove(index + 1)}
-          className={ITEM}
-        >
-          Move down
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => {
-            removed.current = true;
-            onRemove();
-          }}
-          className="min-h-11 text-white/70 focus:bg-red-500/15 focus:text-red-300"
-        >
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <button type="button" disabled={index === count - 1} aria-label={`Move subtask ${index + 1} down`}
+          title="Move down" className={cn(CONTROL, FOCUS_RING, "hover:text-white disabled:opacity-30")}
+          onClick={() => move(index + 1)}>
+          <ArrowDown className="size-3" />
+        </button>
+        <button type="button" aria-label={`Delete subtask ${index + 1}`} title="Delete subtask"
+          className={cn(CONTROL, FOCUS_RING, "hover:text-red-400")}
+          onClick={() => {
+            onRemoved();
+            remove();
+          }}>
+          <X className="size-3" />
+        </button>
+      </div>
+    </li>
   );
 }

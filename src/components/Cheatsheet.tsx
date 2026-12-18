@@ -38,13 +38,13 @@ function Guide() {
     <div className="grid gap-6 p-5 pt-4 text-sm leading-5 text-white/75 sm:grid-cols-2 sm:gap-x-8 sm:p-6 sm:pt-4">
       <Section title="Notes & subtasks">
         <p className="mb-2">
-          Use <ChevronRight aria-label="the chevron" className="inline size-4" /> beside a task to add subtasks. Choose <StickyNote aria-label="Add note" className="inline size-3.5" /> to write a note.
+          Use <ChevronRight aria-label="the chevron" className="inline size-4" /> to expand or collapse a task. Click <StickyNote aria-label="the note icon" className="inline size-3.5" /> on the task to edit its notes.
         </p>
-        <Row keys={["Tab"]}>Nest a plain task under the one above</Row>
-        <Row keys={["Shift", "Tab"]}>Move a subtask to the main list</Row>
+        <Row keys={["Tab"]}>Title → notes → Add subtask</Row>
+        <Row keys={["Shift", "Tab"]}>Go back one field</Row>
         <Row keys={["Enter"]}>Insert the next subtask</Row>
         <Row keys={[apple ? "⌥" : "Alt", "↑ / ↓"]}>Reorder or drag <GripVertical aria-label="the grip" className="inline size-4" /></Row>
-        <Row keys={["Shift", "Enter"]}>Open a note from the title</Row>
+        <Row keys={["Esc"]}>Cancel the edit and close details</Row>
         <Row keys={[mod, "Enter"]}>Save a note</Row>
       </Section>
 
