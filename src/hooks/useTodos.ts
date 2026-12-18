@@ -113,6 +113,13 @@ export function useCreateTodo() {
 
       return { queryKey, snapshot, tempId, released };
     },
+    onSuccess: (todo, _vars, { queryKey, tempId }) => {
+      // An immediate Tab or Shift+Enter needs the permanent row identity.
+      queryClient.setQueryData<TodosCache>(queryKey, old => old && ({
+        ...old,
+        todos: old.todos.map(t => t.id === tempId ? todo : t),
+      }));
+    },
     onError: (_err, _vars, context) => {
       if (context?.snapshot) {
         queryClient.setQueryData(context.queryKey, context.snapshot);
@@ -155,18 +162,17 @@ export function invalidateTodos(
   ...queryKeys: QueryKey[]
 ) {
   queryClient.invalidateQueries({ queryKey: ["search"] });
-  for (const queryKey of queryKeys) {
-    queryClient.invalidateQueries({ queryKey });
-  }
+  const refreshed = Promise.all(queryKeys.map(queryKey => queryClient.invalidateQueries({ queryKey })));
   const days = queryKeys
     .filter((key) => key[0] === "dayTodos")
     .map((key) => key[1] as string);
-  if (!days.length) return;
+  if (!days.length) return refreshed;
   queryClient.invalidateQueries({
     queryKey: ["rollover"],
     predicate: ({ queryKey: [, today] }) =>
       typeof today === "string" && days.some((day) => day < today),
   });
+  return refreshed;
 }
 
 export function useUpdateTodo() {

@@ -17,6 +17,7 @@ test("edit a title, add notes and subtasks, then reopen after a reload", async (
     const title = saved();
     if (info.project.name === "mobile") await button("Add details").tap();
     else await button("Add details").click();
+    await button("Add note").click();
     await expect(row.getByLabel("Notes", {exact:true})).toBeFocused();
     expect((await (await title).json()).text).toBe("Pack for the trip");
     await row.getByLabel("Notes", {exact:true}).fill("Meet at **Gate 4**");

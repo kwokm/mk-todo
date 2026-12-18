@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useContext,
   useId,
   useLayoutEffect,
   useRef,
@@ -11,13 +12,17 @@ import {
   type MouseEvent,
   type Ref,
 } from "react";
-import { AlignLeft, Check, Ellipsis, Pencil, Plus } from "lucide-react";
+import { ChevronRight, Check, Ellipsis, Pencil, Plus, GripVertical, IndentIncrease, StickyNote } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
+import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS as DndCSS } from "@dnd-kit/utilities";
+import { OutlineContext, type Destination } from "@/hooks/useOutline";
 import { MenuScrim, contain } from "@/components/MenuScrim";
 import { useUpdateDetails, type DetailsOp } from "@/hooks/useUpdateDetails";
 import {
@@ -34,7 +39,7 @@ import type { ChecklistItem, Todo } from "@/lib/types";
 import { cn, generateId } from "@/lib/utils";
 
 /** The details glyph: on a plain row's Add details, and on a row with notes only. */
-export const DetailsGlyph = AlignLeft;
+export const DetailsGlyph = ChevronRight;
 
 /** What a row's indicator says, spoken: its checklist's progress, else that it has notes. */
 export function describeDetails(todo: Pick<Todo, "notes" | "checklist">): string {
@@ -118,7 +123,12 @@ export function DetailsIndicator({
     complete ? "text-purple-400/80" : "text-muted-foreground",
     className
   );
-  const content = progress ? formatProgress(progress) : <DetailsGlyph className="size-3" />;
+  const content = (
+    <>
+      <DetailsGlyph className={cn("size-3.5", expanded && "rotate-90")} />
+      {progress ? formatProgress(progress) : <StickyNote className="size-3" />}
+    </>
+  );
 
   if (!onToggle) {
     return (
@@ -139,7 +149,6 @@ export function DetailsIndicator({
         e.stopPropagation();
         onToggle();
       }}
-      onKeyDown={contain}
       onMouseDown={contain}
       onTouchStart={contain}
       className={cn(
@@ -157,8 +166,8 @@ interface DetailsPanelProps {
   id: string;
   todo: Todo;
   source: string;
-  /** Put focus in the notes on opening, as when details are being added. */
-  autoFocus?: boolean;
+  target: Destination;
+  onIndent?: () => void;
   /** Close the panel, handing focus back to what opened it. */
   onClose: () => void;
 }
@@ -168,8 +177,16 @@ interface DetailsPanelProps {
  * stay inside, so nothing here drags the row. Escape closes it, once a field
  * has nothing of its own to undo.
  */
-export function DetailsPanel({ id, todo, source, autoFocus, onClose }: DetailsPanelProps) {
+export function DetailsPanel({ id, todo, source, target, onIndent, onClose }: DetailsPanelProps) {
   const update = useUpdateDetails(todo.id);
+  const [addingNote, setAddingNote] = useState(target.kind === "note");
+  const [previous, setPrevious] = useState(target);
+  if (previous !== target) {
+    setPrevious(target);
+    setAddingNote(target.kind === "note");
+  }
+  const showNote = addingNote || !!todo.notes;
+  const outline = useContext(OutlineContext);
   const edit = (op: DetailsOp) => update.mutate({ source, op });
 
   return (
@@ -188,15 +205,34 @@ export function DetailsPanel({ id, todo, source, autoFocus, onClose }: DetailsPa
       onPointerDown={contain}
       onMouseDown={contain}
       onTouchStart={contain}
-      // Fades in; the app's reduced-motion rule makes that instant.
-      className="animate-fade-in cursor-auto pr-1 pb-2 pl-13 mouse:pl-7"
+      className="cursor-auto pr-1 pb-1 pl-6 mouse:pl-4"
     >
       <Notes
         notes={todo.notes ?? ""}
-        autoFocus={autoFocus}
+        adding={addingNote}
+        onFinish={() => setAddingNote(false)}
         onSave={(notes) => edit({ type: "notes", notes })}
       />
-      <Checklist items={todo.checklist ?? []} onEdit={edit} />
+      <Checklist
+        target={target}
+        items={todo.checklist ?? []}
+        onEdit={edit}
+        onPromote={outline ? (item, text) => void outline.promote(todo, item, text) : undefined}
+        onExit={outline?.newLine}
+        actions={<>
+          {!showNote && (
+            <button type="button" aria-label="Add note" title="Add note (Shift+Enter)"
+              className={cn(CONTROL, FOCUS_RING, "text-white/60 hover:text-white")}
+              onClick={() => setAddingNote(true)}>
+              <StickyNote className="size-3.5" />
+            </button>
+          )}
+          {onIndent && <button type="button" aria-label="Indent under task above" title="Indent under task above (Tab)"
+            className={cn(CONTROL, FOCUS_RING, "text-white/60 hover:text-white")} onClick={onIndent}>
+            <IndentIncrease className="size-3.5" />
+          </button>}
+        </>}
+      />
     </div>
   );
 }
@@ -224,11 +260,13 @@ function moveCaretToEnd(field: HTMLTextAreaElement | HTMLInputElement | null | u
  */
 function Notes({
   notes,
-  autoFocus,
+  adding,
+  onFinish,
   onSave,
 }: {
   notes: string;
-  autoFocus?: boolean;
+  adding: boolean;
+  onFinish: () => void;
   onSave: (notes: string) => void;
 }) {
   // What's being typed, or null while the saved notes show.
@@ -245,11 +283,11 @@ function Notes({
   const tooLong = (draft?.length ?? 0) > NOTES_MAX_LENGTH;
   const showCount = draft !== null && draft.length >= NOTES_WARN_AT;
 
-  useEffect(() => {
-    if (autoFocus) fieldRef.current?.focus();
-    // Only as the panel opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  if (adding && !editing) setDraft(notes);
+
+  useLayoutEffect(() => {
+    if (adding) moveCaretToEnd(fieldRef.current);
+  }, [adding]);
 
   // Edit notes shows once the saved notes do, which may take a render.
   useEffect(() => {
@@ -271,11 +309,13 @@ function Notes({
 
   function commit() {
     if (draft === null || draft.length > NOTES_MAX_LENGTH) return;
+    onFinish();
     if (draft !== notes) onSave(draft);
     setDraft(null);
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "Escape" && draft !== null && draft !== notes) {
       // Undo the edit first; a second Escape closes the panel.
       e.preventDefault();
@@ -296,8 +336,10 @@ function Notes({
     beginEdit(caretAtPoint(e.currentTarget, notes, e.clientX, e.clientY));
   }
 
+  if (!notes && !editing && !adding) return null;
+
   return (
-    <div data-notes="" className="flex items-start gap-2">
+    <div data-notes="" className="ml-6 flex items-start gap-2 mouse:ml-3">
       {reading ? (
         // Plain text, never a control: its links are the only stops in it.
         <div
@@ -351,95 +393,109 @@ function Notes({
   );
 }
 
-const ADD = "add";
-
-/**
- * The checklist: tick, retext, reorder and remove subtasks, and add more
- * below. Enter moves down a field, Backspace in an empty one removes it, and
- * Alt+↑/↓ moves the subtask being edited.
- */
+/** One draft line, normally at the end. Enter on an existing row positions
+ * it just below that row, without committing a blank item to the server. */
 function Checklist({
-  items,
-  onEdit,
+  items, target, actions, onEdit, onPromote, onExit,
 }: {
   items: readonly ChecklistItem[];
+  target: Destination;
+  actions: React.ReactNode;
   onEdit: (op: DetailsOp) => void;
+  onPromote?: (item: ChecklistItem, text: string) => void;
+  onExit?: (text: string) => void;
 }) {
   const fields = useRef(new Map<string, HTMLTextAreaElement>());
   const addRef = useRef<HTMLInputElement>(null);
   const [newText, setNewText] = useState("");
+  const [after, setAfter] = useState<string>();
+  const [lastTarget, setLastTarget] = useState<Destination | null>(null);
   const addCountId = useId();
   const full = items.length >= CHECKLIST_MAX_ITEMS;
+  const sensors = useSensors(useSensor(PointerSensor, {activationConstraint: {distance: 5}}));
 
-  const fieldFor = (target: string) =>
-    target === ADD ? addRef.current : fields.current.get(target);
-
-  /**
-   * Focus a subtask's field, or the add field, if it shows. Never later: a
-   * focus held over would land on whatever showed next, long after.
-   */
-  function focusField(target: string): boolean {
-    const field = fieldFor(target);
-    moveCaretToEnd(field);
-    return !!field;
+  if (target !== lastTarget) {
+    setLastTarget(target);
+    if (target.kind === "add") {
+      setAfter(undefined);
+      setNewText(target.text);
+    }
   }
 
-  /** Where focus goes when the subtask at `index` is removed: the one before, else after, else Add. */
-  function neighbourOf(index: number): string {
-    return items[index - 1]?.id ?? items[index + 1]?.id ?? ADD;
+  useLayoutEffect(() => {
+    if (target.kind === "add") moveCaretToEnd(addRef.current);
+    if (target.kind === "item") moveCaretToEnd(fields.current.get(target.id));
+  }, [target]);
+
+  function focusField(id?: string) {
+    moveCaretToEnd(id ? fields.current.get(id) : addRef.current);
   }
 
-  function add() {
+  function add(continueEditing = false) {
     const text = newText.trim();
     if (!text || text.length > CHECKLIST_ITEM_MAX_LENGTH || full) return;
-    onEdit({ type: "add", itemId: generateId(), text });
+    const itemId = generateId();
+    onEdit({type:"add", itemId, text, after});
     setNewText("");
+    setAfter(continueEditing && after ? itemId : undefined);
   }
 
   function handleAddKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter") {
       e.preventDefault();
-      add();
+      if (newText.trim()) add(true);
+      else if (onExit) onExit("");
+      else e.currentTarget.blur();
+    } else if (e.key === "Tab" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && onExit) {
+      e.preventDefault();
+      setNewText("");
+      setAfter(undefined);
+      onExit(newText);
     } else if (e.key === "Escape" && newText) {
       e.preventDefault();
       setNewText("");
     }
   }
 
-  return (
-    <>
-      {items.length > 0 && (
-        <ul aria-label="Subtasks">
-          {items.map((item, index) => (
-            <Subtask
-              key={item.id}
-              item={item}
-              index={index}
-              count={items.length}
-              register={(field) => {
-                if (field) fields.current.set(item.id, field);
-                else fields.current.delete(item.id);
-              }}
-              onEdit={onEdit}
-              onNext={() => focusField(items[index + 1]?.id ?? ADD)}
-              onRemoved={() => focusField(neighbourOf(index))}
-            />
-          ))}
-        </ul>
-      )}
+  const rows = items.map((item, index) => (
+    <Subtask
+      key={item.id}
+      item={item}
+      index={index}
+      count={items.length}
+      register={(field) => {
+        if (field) fields.current.set(item.id, field);
+        else fields.current.delete(item.id);
+      }}
+      onEdit={onEdit}
+      onPromote={onPromote}
+      onNext={() => {
+        if (full && index === items.length - 1) return false;
+        if (full) focusField(items[index + 1].id);
+        else {
+          setAfter(index < items.length - 1 ? item.id : undefined);
+          focusField();
+        }
+        return true;
+      }}
+      onRemoved={() => focusField(items[index - 1]?.id ?? items[index + 1]?.id)}
+    />
+  ));
+  const index = items.findIndex(item => item.id === after);
+  rows.splice(index < 0 ? rows.length : index + 1, 0,
+    <li key=":new" className="flex min-h-8 items-start gap-1 text-white/60">
       {full ? (
-        <div className="flex min-h-8 items-start gap-1 mouse:gap-2">
-          <span aria-hidden className="size-11 mouse:size-5 shrink-0" />
-          <p className={cn(META, "px-1 py-1")}>Checklist full: {CHECKLIST_MAX_ITEMS} subtasks</p>
-        </div>
+        <p className={cn(META, "flex-1 px-1 py-1")}>Checklist full: {CHECKLIST_MAX_ITEMS} subtasks</p>
       ) : (
-        <div className="flex min-h-8 items-start gap-1 mouse:gap-2">
+        <>
           <button
             type="button"
             aria-label="Save subtask"
             disabled={!newText.trim() || newText.trim().length > CHECKLIST_ITEM_MAX_LENGTH}
+            onMouseDown={e => e.preventDefault()}
             onClick={() => {
-              add();
+              add(true);
               addRef.current?.focus();
             }}
             className={cn(CONTROL, FOCUS_RING, "text-purple-300 disabled:text-white/50")}
@@ -456,14 +512,32 @@ function Checklist({
             aria-describedby={newText.length >= ITEM_WARN_AT ? addCountId : undefined}
             onChange={(e) => setNewText(e.target.value)}
             onKeyDown={handleAddKeyDown}
+            onBlur={() => {
+              add();
+              setAfter(undefined);
+            }}
             className={FIELD}
           />
           {newText.length >= ITEM_WARN_AT && (
             <LimitCount id={addCountId} length={newText.length} max={CHECKLIST_ITEM_MAX_LENGTH} />
           )}
-        </div>
+        </>
       )}
-    </>
+      {!newText && actions}
+    </li>
+  );
+
+  return (
+    <DndContext sensors={sensors} collisionDetection={closestCenter}
+      onDragEnd={({active, over}) => {
+        if (!over || active.id === over.id) return;
+        const toIndex = items.findIndex(item => item.id === over.id);
+        if (toIndex >= 0) onEdit({type:"move", itemId:String(active.id), toIndex});
+      }}>
+      <SortableContext items={items.map(item => item.id)} strategy={verticalListSortingStrategy}>
+        <ul aria-label="Subtasks">{rows}</ul>
+      </SortableContext>
+    </DndContext>
   );
 }
 
@@ -473,13 +547,15 @@ interface SubtaskProps {
   count: number;
   register: (field: HTMLTextAreaElement | null) => void;
   onEdit: (op: DetailsOp) => void;
-  /** Enter: on to the next field, which saves this one as it leaves. False where there is none. */
+  onPromote?: (item: ChecklistItem, text: string) => void;
   onNext: () => boolean;
   /** Removed: focus a neighbour. */
   onRemoved: () => void;
 }
 
-function Subtask({ item, index, count, register, onEdit, onNext, onRemoved }: SubtaskProps) {
+function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPromote }: SubtaskProps) {
+  const {attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging} =
+    useSortable({id:item.id, disabled:count < 2});
   const [draft, setDraft] = useState<string | null>(null);
   const countId = useId();
   const text = draft ?? item.text;
@@ -503,7 +579,11 @@ function Subtask({ item, index, count, register, onEdit, onNext, onRemoved }: Su
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Tab" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && onPromote) {
+      e.preventDefault();
+      onPromote(item, text);
+    } else if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       // The last subtask of a full checklist has no add field below: just leave, saving.
       if (!onNext()) e.currentTarget.blur();
@@ -524,7 +604,16 @@ function Subtask({ item, index, count, register, onEdit, onNext, onRemoved }: Su
   }
 
   return (
-    <li data-subtask="" className="flex min-h-8 items-start gap-1 mouse:gap-2">
+    <li ref={setNodeRef} data-subtask=""
+      style={{transform:DndCSS.Transform.toString(transform), transition}}
+      className={cn("relative flex min-h-8 items-start gap-1", isDragging && "z-10 bg-[#222]")}>
+      {count > 1 && (
+        <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners}
+          tabIndex={-1} aria-label={`Drag subtask ${index + 1}`}
+          className={cn(CONTROL, "detail-reveal touch-none cursor-grab text-white/50 active:cursor-grabbing mouse:absolute mouse:-left-4 mouse:w-4")}>
+          <GripVertical className="size-3.5" />
+        </button>
+      )}
       <button
         type="button"
         role="checkbox"
@@ -571,6 +660,7 @@ function Subtask({ item, index, count, register, onEdit, onNext, onRemoved }: Su
         index={index}
         count={count}
         onMove={move}
+        onPromote={onPromote && (() => onPromote(item, text))}
         onRemove={remove}
         onRemoved={onRemoved}
       />
@@ -583,6 +673,7 @@ function SubtaskMenu({
   index,
   count,
   onMove,
+  onPromote,
   onRemove,
   onRemoved,
 }: {
@@ -590,6 +681,7 @@ function SubtaskMenu({
   index: number;
   count: number;
   onMove: (toIndex: number) => void;
+  onPromote?: () => void;
   onRemove: () => void;
   onRemoved: () => void;
 }) {
@@ -628,6 +720,7 @@ function SubtaskMenu({
         onTouchStart={contain}
         className="border-[#1a1a1a] bg-[#0a0a0a]"
       >
+        {onPromote && <DropdownMenuItem onSelect={onPromote} className={ITEM}>Make task</DropdownMenuItem>}
         <DropdownMenuItem disabled={index === 0} onSelect={() => onMove(index - 1)} className={ITEM}>
           Move up
         </DropdownMenuItem>

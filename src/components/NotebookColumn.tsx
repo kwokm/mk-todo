@@ -9,6 +9,7 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from "react";
+import { OutlineContext, useOutline } from "@/hooks/useOutline";
 import { useDroppable } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -30,7 +31,7 @@ interface NotebookColumnProps {
   containerId: string;
   emptyLines?: number;
   notebookClassName?: string;
-  onCreateTodo: (text: string) => void;
+  onCreateTodo: (text: string) => Promise<Todo>;
   onUpdateTodo: (id: string, updates: TaskChanges) => void;
   onDeleteTodo: (id: string) => void;
 }
@@ -52,6 +53,22 @@ export function NotebookColumn({
   const emptyLines = emptyLinesProp ?? Math.max(minLines - todos.length, 2);
   const [activeLineIndex, setActiveLineIndex] = useState<number | null>(null);
   const [inputText, setInputText] = useState("");
+  const outline = useOutline(containerId, todos, (text) => {
+    setInputText(text);
+    setActiveLineIndex(todos.length);
+  });
+  const lastCreated = useRef<Promise<Todo> | null>(null);
+  function create(text: string) {
+    const pending = onCreateTodo(text);
+    lastCreated.current = pending;
+    pending.catch(() => {
+      if (lastCreated.current === pending) {
+        setInputText(current => current || text);
+        setActiveLineIndex(index => index ?? todos.length);
+      }
+    });
+    return pending;
+  }
   const inputRef = useRef<HTMLInputElement>(null);
   const fillHoverRef = useRef<HTMLDivElement>(null);
 
@@ -106,10 +123,33 @@ export function NotebookColumn({
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Tab" && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      const parent = outline.parentOf();
+      if (!parent) return;
+      e.preventDefault();
+      if (parent.id.startsWith("temp-") && lastCreated.current) {
+        void lastCreated.current.then(saved => {
+          const input = inputRef.current;
+          if (input && document.activeElement === input && outline.addUnder(saved, input.value)) {
+            setActiveLineIndex(null);
+          }
+        }).catch(() => {});
+      } else if (outline.addUnder(parent, inputText)) {
+        setActiveLineIndex(null);
+      }
+      return;
+    }
     if (e.key === "Enter" && inputText.trim()) {
       if (!parseTitle(inputText).text) return;
-      onCreateTodo(inputText.trim());
+      const saved = create(inputText.trim());
       setInputText("");
+      if (e.shiftKey && !inputText.trim().startsWith("# ")) {
+        e.preventDefault();
+        setActiveLineIndex(null);
+        void saved.then(task => outline.setRequest({id: task.id, target:{kind:"note"}})).catch(() => {});
+        return;
+      }
       setActiveLineIndex(activeLine !== null ? activeLine + 1 : null);
     } else if (e.key === "Enter" && !inputText.trim()) {
       setActiveLineIndex(null);
@@ -121,7 +161,7 @@ export function NotebookColumn({
 
   function handleBlur() {
     if (parseTitle(inputText).text) {
-      onCreateTodo(inputText.trim());
+      create(inputText.trim());
     }
     setActiveLineIndex(null);
     setInputText("");
@@ -165,17 +205,19 @@ export function NotebookColumn({
           notebookClassName,
         )}
       >
-        <SortableContext items={todoIds} strategy={verticalListSortingStrategy}>
-          {todos.map((todo) => (
-            <SortableTodoItem
-              key={todo.id}
-              todo={todo}
-              source={containerId}
-              onUpdate={onUpdateTodo}
-              onDelete={onDeleteTodo}
-            />
-          ))}
-        </SortableContext>
+        <OutlineContext.Provider value={outline}>
+          <SortableContext items={todoIds} strategy={verticalListSortingStrategy}>
+            {todos.map((todo) => (
+              <SortableTodoItem
+                key={todo.id}
+                todo={todo}
+                source={containerId}
+                onUpdate={onUpdateTodo}
+                onDelete={onDeleteTodo}
+              />
+            ))}
+          </SortableContext>
+        </OutlineContext.Provider>
 
         {Array.from({ length: renderedEmptyLines }).map((_, i) => {
           const lineIndex = todos.length + i;

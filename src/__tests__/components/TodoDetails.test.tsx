@@ -206,13 +206,13 @@ describe("opening and closing the details", () => {
     expect(count).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("puts focus in the notes when details are being added", async () => {
+  it("lets the user choose a note or a subtask without opening the keyboard", async () => {
     const { user } = renderRow();
 
     await user.click(button("Add details"));
     expect(panel()).toBeInTheDocument();
     expect(button("Add details")).toHaveAttribute("aria-expanded", "true");
-    expect(field("Notes")).toHaveFocus();
+    expect(button("Add note")).toBeVisible();
     expect(field("Add subtask")).toBeInTheDocument();
   });
 
@@ -232,7 +232,7 @@ describe("opening and closing the details", () => {
 
     button("Add details").focus();
     await user.keyboard("{Enter}");
-    expect(field("Notes")).toHaveFocus();
+    expect(button("Add details")).toHaveFocus();
     await user.keyboard("{Escape}");
     expect(panel()).not.toBeInTheDocument();
     expect(button("Add details")).toHaveFocus();
@@ -283,6 +283,7 @@ describe("notes", () => {
     const { user } = renderRow();
 
     await user.click(button("Add details"));
+    await user.click(button("Add note"));
     await user.type(field("Notes"), "Gate 4, seat 12A");
     await user.tab();
 
@@ -297,6 +298,7 @@ describe("notes", () => {
     const { user } = renderRow();
 
     await user.click(button("Add details"));
+    await user.click(button("Add note"));
     await user.type(field("Notes"), "Bring passport{Control>}{Enter}{/Control}");
     expect(patches).toEqual([{ notes: "Bring passport" }]);
     // The notes read once saved, focus on Edit notes, beside them.
@@ -447,6 +449,7 @@ describe("notes", () => {
   it(`caps notes at ${NOTES_MAX_LENGTH} characters, counting as the cap nears`, async () => {
     const { user } = renderRow();
     await user.click(button("Add details"));
+    await user.click(button("Add note"));
     const notes = field("Notes");
 
     expect(notes).toHaveAttribute("maxLength", String(NOTES_MAX_LENGTH));
@@ -533,16 +536,14 @@ describe("the checklist", () => {
     await waitFor(() => expect(checkbox("Item a")).not.toBeChecked());
   });
 
-  it("retexts a subtask on Enter, moving on to the next field", async () => {
+  it("saves a renamed subtask and opens a sibling immediately below it", async () => {
     const { user } = renderRow({ checklist: [item("a"), item("b")] });
     await user.click(button(/^Details:/));
 
     await user.clear(field("Subtask 1"));
     await user.type(field("Subtask 1"), "Passport{Enter}");
-    expect(field("Subtask 2")).toHaveFocus();
+    expect(field("Add subtask").closest("li")?.nextSibling).toContainElement(field("Subtask 2"));
     expect(patches).toEqual([{ checklist: [item("a", false, "Passport"), item("b")] }]);
-
-    await user.keyboard("{Enter}");
     expect(field("Add subtask")).toHaveFocus();
     expect(patches).toHaveLength(1);
   });
@@ -748,4 +749,23 @@ describe("dragging never starts from the details", () => {
     fireEvent.keyDown(button("Add details"), { key: " " });
     expect(reached).not.toHaveBeenCalled();
   });
+});
+
+it("inserts a sibling after the current item and saves the next draft on blur", async () => {
+  const {user} = renderRow({checklist:[item("a"),item("b")]});
+  await user.click(button(/^Details:/));
+  await user.click(field("Subtask 1"));
+  await user.keyboard("{Enter}Passport{Enter}Tickets");
+  await user.click(button("Mark complete"));
+  await waitFor(() => expect(cached().checklist?.map(i=>i.text)).toEqual(["Item a","Passport","Tickets","Item b"]));
+});
+
+it("offers an optional note and hides the empty editor on blur", async () => {
+  const {user} = renderRow();
+  await user.click(button("Add details"));
+  expect(screen.queryByRole("textbox", {name:"Notes"})).toBeNull();
+  await user.click(button("Add note"));
+  expect(field("Notes")).toHaveFocus();
+  await user.click(field("Add subtask"));
+  expect(screen.queryByRole("textbox", {name:"Notes"})).toBeNull();
 });

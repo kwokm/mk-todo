@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, useId, type MouseEvent, type KeyboardEvent } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useId, useContext, type MouseEvent, type KeyboardEvent } from "react";
 import { caretAtPoint } from "@/lib/caret";
+import { OutlineContext, type Destination } from "@/hooks/useOutline";
 import { DetailsGlyph, DetailsIndicator, DetailsPanel } from "./TodoDetails";
 import { hasDetails } from "@/lib/details";
 import { contain } from "./MenuScrim";
@@ -40,17 +41,37 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     setConfirmingDelete(false);
   }, []);
 
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const outline = useContext(OutlineContext);
+  const [panel, setPanel] = useState<Destination | null>(null);
+  const detailsOpen = panel !== null;
+  const moving = outline?.moving === todo.id;
+  const indentable = !!outline?.parentOf(todo.id) && !hasDetails(todo) && !todo.priority && !todo.focused;
   const detailsId = useId();
   const detailsToggle = useRef<HTMLButtonElement>(null);
   const canExpand = !!source && !todo.id.startsWith("temp-");
   const filled = hasDetails(todo);
   function toggleDetails() {
     if (editing) saveEdit();
-    setDetailsOpen(open => !open);
+    setPanel(detailsOpen ? null : {kind:"title"});
   }
 
   const caret = useRef(0);
+  const editors = outline?.editors;
+  useLayoutEffect(() => {
+    if (!editors) return;
+    const registry = editors.current;
+    registry.set(todo.id, target => {
+      if (target.kind === "title") {
+        const value = editTitle(todo);
+        caret.current = value.length;
+        setEditText(value);
+        setEditing(true);
+      } else {
+        setPanel(target);
+      }
+    });
+    return () => { registry.delete(todo.id); };
+  }, [editors, todo]);
   useLayoutEffect(() => {
     if (editing) {
       inputRef.current?.focus();
@@ -128,8 +149,16 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     // sortable wrapper doesn't hijack Space / arrow keys while editing.
     e.stopPropagation();
 
+    if (e.nativeEvent.isComposing || moving) return;
+    if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && indentable && canExpand && !isHeader) {
+      e.preventDefault();
+      void outline?.indent(todo, editText);
+      return;
+    }
     if (e.key === "Enter") {
+      e.preventDefault();
       saveEdit();
+      if (e.shiftKey && canExpand && !isHeader) setPanel({kind:"note"});
     }
     if (e.key === "Escape") {
       cancelEdit();
@@ -163,7 +192,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             !detailsOpen && "mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           )}
         >
-          <DetailsGlyph className="size-3.5" />
+          <DetailsGlyph className={cn("size-3.5", detailsOpen && "rotate-90")} />
         </button>
       ) : null}
       {!editing && !isHeader && (
@@ -211,11 +240,12 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   return (
     <div
       ref={wrapperRef}
+      aria-busy={moving || undefined}
       data-todo-id={todo.id}
       data-todo-source={source}
       data-focused={todo.focused || undefined}
       data-priority={todo.priority ?? undefined}
-      className={cn("@container min-w-0", flashing && "animate-flash")}
+      className={cn("@container min-w-0", moving && "pointer-events-none opacity-60", flashing && "animate-flash")}
     >
       {/* One line is 32px (4px + 24px leading + 4px). Long text wraps and the
           row grows with it; controls stay centred on the first line. */}
@@ -250,6 +280,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
         {editing ? (
           <TaskInput
             aria-label="Edit task"
+            readOnly={moving}
             completed={todo.completed}
             ref={inputRef}
             type="text"
@@ -290,7 +321,9 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           onTouchStart={contain}
           onKeyDown={(e) => {
             contain(e);
-            if (confirmingDelete && e.key === "Escape") keepTodo(true);
+            if (e.key !== "Escape") return;
+            if (confirmingDelete) keepTodo(true);
+            else if (e.target === detailsToggle.current) setPanel(null);
           }}
         >
           {actions}
@@ -301,9 +334,10 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           id={detailsId}
           todo={todo}
           source={source}
-          autoFocus={!filled}
+          target={panel}
+          onIndent={indentable ? () => void outline?.indent(todo, todo.text) : undefined}
           onClose={() => {
-            setDetailsOpen(false);
+            setPanel(null);
             detailsToggle.current?.focus();
           }}
         />

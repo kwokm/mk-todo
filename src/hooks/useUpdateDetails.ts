@@ -23,7 +23,7 @@ import type { ChecklistItem, DayTodosResponse, ListTodosResponse, Todo } from "@
  */
 export type DetailsOp =
   | { type: "notes"; notes: string }
-  | { type: "add"; itemId: string; text: string }
+  | { type: "add"; itemId: string; text: string; after?: string }
   | { type: "toggle"; itemId: string; done: boolean }
   | { type: "rename"; itemId: string; text: string }
   | { type: "remove"; itemId: string }
@@ -37,8 +37,11 @@ export type UpdateDetailsArgs = {
 
 function editChecklist(items: readonly ChecklistItem[], op: DetailsOp): readonly ChecklistItem[] {
   switch (op.type) {
-    case "add":
-      return addChecklistItem(items, op.itemId, op.text);
+    case "add": {
+      const next = addChecklistItem(items, op.itemId, op.text);
+      const after = items.findIndex(item => item.id === op.after);
+      return next === items || after < 0 ? next : moveChecklistItem(next, op.itemId, after + 1);
+    }
     case "toggle":
       return toggleChecklistItem(items, op.itemId, op.done);
     case "rename":
@@ -90,6 +93,10 @@ type Ledger = {
 };
 
 const ledgers = new WeakMap<QueryClient, Map<string, Ledger>>();
+
+export function hasPendingDetails(client: QueryClient, id: string) {
+  return !!ledgers.get(client)?.get(id)?.pending.length;
+}
 
 function ledgersOf(queryClient: QueryClient): Map<string, Ledger> {
   let map = ledgers.get(queryClient);

@@ -116,7 +116,11 @@ Both MCP write tools accept `priority` as 1 through 5 or null to clear and `focu
 
 ### Notes and subtasks
 
-Open **Add details** on a task to write Markdown notes or a checklist. Click the notes icon or the completed count to reopen it. Notes save on blur or Cmd/Ctrl+Enter. Enter adds a subtask. Use the subtask menu or Alt+↑/↓ to reorder. Checking every item leaves the parent task open.
+Click the chevron beside a task to open its subtasks and notes. Press Shift+Enter in a title to write a Markdown note. Click away or press Cmd/Ctrl+Enter to save. Empty notes disappear.
+
+- Press Tab in a new or existing title to nest it under the task above. Existing tasks must have no notes, subtasks, priority or focus. Nesting goes one level deep.
+- Press Enter in a subtask to insert the next one. Drag the grip or use Alt+↑/↓ to reorder. Checking every item leaves the parent open.
+- Press Shift+Tab in a subtask or choose **Make task** in its menu to move it back to the main list. These conversions are available in the app.
 
 Both MCP write tools accept `notes` (up to 5,000 characters) and `checklist` (up to 50 items, 200 characters each). For example, `add_task` accepts `{"text":"Pack","notes":"Gate **4**","checklist":[{"text":"Passport"}]}`. New items receive IDs and default to unfinished.
 
