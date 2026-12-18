@@ -21,7 +21,10 @@ export function GET(req: Request) {
 }
 export function PUT(req: Request) {
   const origin = req.headers.get("origin");
-  if (origin && new URL(req.url).origin !== origin)
+  const url = new URL(req.url);
+  // Next can normalize the URL to localhost even for a loopback IP.
+  const host = req.headers.get("host") ?? url.host;
+  if (origin && url.protocol + "//" + host !== origin)
     return new Response(null, { status: 403 });
   return respond(async () => saveNote(await req.json()));
 }

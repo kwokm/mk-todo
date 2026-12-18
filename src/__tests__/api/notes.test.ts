@@ -81,3 +81,18 @@ it("finds literal passages with correct Unicode offsets", () => {
     "[A]",
   ]);
 });
+
+it("checks the browser host even when Next rewrites the internal hostname", async () => {
+  const write = (origin: string) =>
+    PUT(
+      new Request("http://localhost:3186/api/notes", {
+        method: "PUT",
+        headers: { host: "127.0.0.1:3186", origin },
+        body: JSON.stringify(existing),
+      }),
+    );
+  vi.mocked(redis.eval).mockResolvedValue(1);
+  expect((await write("https://elsewhere.test")).status).toBe(403);
+  expect((await write("http://127.0.0.1:3186")).status).toBe(200);
+  expect(redis.eval).toHaveBeenCalledTimes(1);
+});
