@@ -233,6 +233,13 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+  a.md-link {
+    cursor: pointer;
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
+  }
   .note-paper .md-quote {
     padding-left: 14px;
     border-left: 2px solid #a878e3;

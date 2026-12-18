@@ -49,6 +49,15 @@ type Props = {
   register: (date: string, view: EditorView | null) => void;
   select: (selection: Selection | null, action?: "task") => void;
 };
+
+function openNoteLink(event: MouseEvent | KeyboardEvent) {
+  const link = (event.target as Element).closest<HTMLAnchorElement>("a.md-link");
+  if (!link || !["http:", "https:"].includes(link.protocol)) return false;
+  event.preventDefault();
+  window.open(link.href, "_blank", "noopener,noreferrer");
+  return true;
+}
+
 export function NoteEditor(props: Props) {
   const parent = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -108,6 +117,13 @@ export function NoteEditor(props: Props) {
         markdown({ extensions: [GFM] }),
         history(),
         EditorView.lineWrapping,
+        // Browsers suppress normal link navigation in editable text.
+        EditorView.domEventHandlers({
+          click(event, view) {
+            if (event.button !== 0 || !view.state.selection.main.empty) return false;
+            return openNoteLink(event);
+          },
+        }),
         EditorView.contentAttributes.of({
           "aria-label": label + " notes",
           spellcheck: "true",
@@ -164,5 +180,14 @@ export function NoteEditor(props: Props) {
       });
     } else view.dispatch({ effects });
   }, [note.markdown, hits, current]);
-  return <div ref={parent} />;
+  return (
+    <div
+      ref={parent}
+      onKeyDownCapture={(event) => {
+        // Handle focused links before CodeMirror inserts a newline.
+        if (event.key === "Enter" && openNoteLink(event.nativeEvent))
+          event.stopPropagation();
+      }}
+    />
+  );
 }

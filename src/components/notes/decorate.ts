@@ -55,6 +55,11 @@ export function decorate(
     ranges.push(Decoration.line({ class: cls }).range(ln.from));
   const mark = (cls: string, f: number, t: number, options = {}) =>
     add(Decoration.mark({ class: cls, ...options }), f, t);
+  const link = (from: number, to: number, href: string) =>
+    mark("md-link", from, to, {
+      tagName: "a",
+      attributes: { href, target: "_blank", rel: "noopener noreferrer", tabindex: "0" },
+    });
   const replace = (f: number, t: number, s: string) =>
     add(Decoration.replace(s ? { widget: new Token(s) } : {}), f, t);
   const marker = (f: number, t: number, show = false, s = "") =>
@@ -93,26 +98,19 @@ export function decorate(
         InlineCode: "md-code",
       }[name];
       if (cls) mark(cls, f, t);
+      // GFM already separates trailing punctuation and skips code blocks.
+      if (name === "URL" && /^(?:https?:\/\/|www\.)/i.test(raw)) {
+        const parent = node.node.parent?.name;
+        if (parent !== "Link" && parent !== "Image" && parent !== "LinkReference")
+          link(f, t, /^www\./i.test(raw) ? "https://" + raw : raw);
+      }
       if (name === "Link") {
         const m = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(raw);
         if (m) {
           marker(f, f + 1, show);
           marker(f + 1 + m[1].length, t, show);
-          mark(
-            "md-link",
-            f + 1,
-            f + 1 + m[1].length,
-            show
-              ? {}
-              : {
-                  tagName: "a",
-                  attributes: {
-                    href: m[2],
-                    target: "_blank",
-                    rel: "noopener noreferrer",
-                  },
-                },
-          );
+          if (show) mark("md-link", f + 1, f + 1 + m[1].length);
+          else link(f + 1, f + 1 + m[1].length, m[2]);
           return false;
         }
       }
