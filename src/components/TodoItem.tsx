@@ -6,7 +6,7 @@ import { OutlineContext, type Destination } from "@/hooks/useOutline";
 import { DetailsGlyph, DetailsIndicator, DetailsPanel } from "./TodoDetails";
 import { hasDetails } from "@/lib/details";
 import { contain } from "./MenuScrim";
-import { TaskInput, TaskOptions } from "./TaskOptions";
+import { priorityColors, TaskInput, TaskOptions } from "./TaskOptions";
 import { editTitle, titleChanges } from "@/lib/task-state";
 import { cn } from "@/lib/utils";
 import { renderMarkdown } from "@/lib/markdown";
@@ -212,17 +212,29 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   const isHeader = todo.text.startsWith("# ");
   const displayText = isHeader ? todo.text.slice(2) : todo.text;
 
-  const actions = (
+  const noteButton = canExpand && !isHeader && (
+    <button
+      ref={noteToggle}
+      type="button"
+      aria-label={todo.notes ? "Open notes" : "Add note"}
+      title={todo.notes ? "Open notes" : "Add note"}
+      aria-controls={detailsOpen ? detailsId : undefined}
+      onClick={openNotes}
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-sm hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400",
+        todo.notes
+          ? "rule-control text-[#bbb]"
+          : "size-11 mouse:size-5 text-white/60 mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      )}
+    >
+      <StickyNote className={todo.notes ? "size-[13px]" : "size-3.5"} />
+    </button>
+  );
+  const showOptions = !editing && !isHeader;
+  const priorityInRule = showOptions && !!todo.priority;
+  const addActions = (
     <>
-      {filled ? (
-        <DetailsIndicator
-          ref={detailsToggle}
-          todo={todo}
-          expanded={detailsOpen}
-          controls={detailsId}
-          onToggle={canExpand ? toggleDetails : undefined}
-        />
-      ) : canExpand && (!isHeader || detailsOpen) ? (
+      {!filled && canExpand && (!isHeader || detailsOpen) && (
         <button
           ref={detailsToggle}
           type="button"
@@ -238,26 +250,31 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
         >
           <DetailsGlyph className={cn("size-3.5", detailsOpen && "rotate-90")} />
         </button>
-      ) : null}
-      {canExpand && !isHeader && (
-        <button
-          ref={noteToggle}
-          type="button"
-          aria-label={todo.notes ? "Open notes" : "Add note"}
-          title={todo.notes ? "Open notes" : "Add note"}
-          aria-controls={detailsOpen ? detailsId : undefined}
-          onClick={openNotes}
-          className={cn(
-            "flex size-11 mouse:size-5 shrink-0 items-center justify-center rounded-sm text-white/60 hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400",
-            !todo.notes && "mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-          )}
-        >
-          <StickyNote className="size-3.5" />
-        </button>
       )}
-      {!editing && !isHeader && (
-        <TaskOptions todo={todo} change={changes => onUpdate(todo.id, changes)} />
-      )}
+      {!todo.notes && noteButton}
+    </>
+  );
+  const actions = (
+    <>
+      {/* Keep the popover trigger mounted as it moves between toolbar and
+          rule so keyboard focus returns to it after choosing a level. */}
+      <div className={priorityInRule ? "task-indicators" : "contents"}>
+        {filled && (
+          <div className={priorityInRule ? "contents" : "task-indicators"}>
+            <DetailsIndicator
+              ref={detailsToggle}
+              todo={todo}
+              expanded={detailsOpen}
+              controls={detailsId}
+              onToggle={canExpand ? toggleDetails : undefined}
+            />
+            {todo.notes && noteButton}
+          </div>
+        )}
+        {!priorityInRule && addActions}
+        {showOptions && <TaskOptions todo={todo} change={changes => onUpdate(todo.id, changes)} />}
+      </div>
+      {priorityInRule && addActions}
       {source && <MoveToMenu todoId={todo.id} source={source} />}
       {confirmingDelete ? (
         <div className="flex shrink-0 items-center overflow-hidden rounded-md ring-1 ring-white/10">
@@ -308,11 +325,14 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     >
       {/* One line is 32px (4px + 24px leading + 4px). Long text wraps and the
           row grows with it; controls stay centred on the first line. */}
-      <div className={cn(
-        "group flex min-h-8 items-start gap-x-1 overflow-hidden px-1 transition-colors duration-150 @max-[350px]:pointer-coarse:flex-wrap",
-        editing ? "bg-white/[0.02]" :
-          todo.focused ? "focused-task" : "hover:bg-[#111]"
-      )}>
+      <div
+        style={todo.priority ? { "--priority-color": priorityColors[todo.priority] } as React.CSSProperties : undefined}
+        className={cn(
+          "task-line group relative flex min-h-8 items-start gap-x-1 px-1 transition-colors duration-150 @max-[350px]:pointer-coarse:flex-wrap",
+          editing ? "bg-white/[0.02]" :
+            todo.focused ? "focused-task" : "hover:bg-[#1a1a1a]"
+        )}
+      >
         <button
           type="button"
           onMouseDown={contain}

@@ -4,7 +4,6 @@ import { useState, useCallback } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { TodoItem } from "./TodoItem";
-import { priorityColors } from "./TaskOptions";
 import type { TaskChanges, Todo } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -30,8 +29,7 @@ export function SortableTodoItem({ todo, source, onUpdate, onDelete }: SortableT
 
   // While dragging, the DragOverlay is the moving visual — the original row
   // stays in place as a ghost, so skip the pointer-follow transform.
-  const style: React.CSSProperties & { "--priority-color"?: string } = {
-    "--priority-color": todo.priority ? priorityColors[todo.priority] : undefined,
+  const style: React.CSSProperties = {
     transform: isDragging ? undefined : CSS.Transform.toString(transform),
     transition,
     touchAction: "manipulation",
@@ -47,7 +45,7 @@ export function SortableTodoItem({ todo, source, onUpdate, onDelete }: SortableT
       ref={setNodeRef}
       style={style}
       className={cn(
-        todo.priority && "priority-rule",
+        "task-row",
         !animated && "animate-fade-slide-in",
         isDeleting && "animate-collapse-out",
         isDragging && "opacity-30",

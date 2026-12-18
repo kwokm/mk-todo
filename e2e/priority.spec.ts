@@ -34,7 +34,7 @@ test("inline shortcuts, priority choices, canonical editing and clearing", async
     await expect(rows.first()).toHaveAttribute("data-todo-id", task.id);
     await expect(rows.first()).toHaveAttribute("data-priority", "1");
     const savedRow = column.locator(`[data-todo-id="${task.id}"]`);
-    const rule = () => savedRow.evaluate(row => getComputedStyle(row.parentElement!, "::after").backgroundImage);
+    const rule = () => savedRow.locator(".task-line").evaluate(line => getComputedStyle(line, "::after").backgroundImage);
     const urgentRule = await rule();
     expect(urgentRule).toContain("linear-gradient");
     await input.press("Escape");
@@ -58,8 +58,10 @@ test("inline shortcuts, priority choices, canonical editing and clearing", async
       const medium = page.getByRole("button", { name: /Medium/, pressed: checked });
       const updated = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(task.id));
       if (info.project.name === "mobile") await medium.tap();
+      else if (info.project.name === "desktop") await medium.press("Enter");
       else await medium.click();
       expect((await (await updated).json()).priority).toBe(checked ? null : 3);
+      if (info.project.name === "desktop") await expect(trigger).toBeFocused();
     }
     await page.reload();
     await expect(rows.first()).toContainText(`Later ${marker}`);
@@ -84,12 +86,76 @@ test("focus fades from the right without covering the priority rule or the edito
   const line = task.locator(":scope > .group");
   const fade = /^linear-gradient\(270deg,/;
   await expect(line).toHaveCSS("background-image", fade);
-  expect(await task.evaluate(el => getComputedStyle(el.parentElement!, "::after").backgroundImage)).toContain("linear-gradient");
+  expect(await line.evaluate(el => getComputedStyle(el, "::after").backgroundImage)).toContain("linear-gradient");
   await expect(page.locator('[data-todo-id="plain-preview"] > .group')).toHaveCSS("background-image", "none");
   await task.getByText("Book train tickets").click();
   await expect(line).toHaveCSS("background-image", "none");
   await task.getByLabel("Edit task").press("Escape");
   await expect(line).toHaveCSS("background-image", fade);
+});
+
+test("notes, subtask progress and priority share the title rule without moving the actions", async ({page}, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const date = "2094-08-18";
+  await page.clock.setFixedTime(new Date(`${date}T12:00:00`));
+  await page.route(`**/api/todos/day/${date}*`, route => route.fulfill({
+    json: {date, todos: [
+      {id:"trip", text:"Plan weekend trip", priority:3, notes:"Leave Friday", completed:false, checklist:[
+        {id:"tickets", text:"Book tickets", done:true}, {id:"hotel", text:"Reserve room", done:false},
+      ]},
+      {id:"film", text:"Pick up film", notes:"Before six", completed:false},
+      {id:"plain", text:"Buy groceries", completed:false},
+    ]},
+  }));
+  await page.goto("/");
+  const task = (id: string) => page.locator(`[data-todo-id="${id}"]`);
+  const trip = task("trip");
+  const line = trip.locator(".task-line");
+  const details = trip.getByRole("button", {name:/^Details:/});
+  const note = trip.getByRole("button", {name:"Open notes"});
+  const priority = trip.getByRole("button", {name:/Priority and focus/});
+  await expect(details).toHaveText("1/2");
+  const rule = trip.locator(".task-indicators");
+  await expect(rule).toBeVisible();
+  await expect(task("film").locator(".task-indicators").getByRole("button", { name:"Open notes" })).toBeVisible();
+  await expect(task("plain").locator(".task-indicators")).toHaveCount(0);
+  const click = async (control: typeof details) => {
+    if (info.project.name === "mobile") await control.tap();
+    else await control.click();
+  };
+  const checkLayout = async () => {
+    const row = (await line.boundingBox())!;
+    let last = row.x;
+    for (const control of [details, note, priority]) {
+      const box = (await control.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(last);
+      last = box.x + box.width;
+      expect(Math.abs(box.y + box.height / 2 - row.y - row.height)).toBeLessThan(1);
+      if (info.project.name === "mobile") {
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      }
+    }
+    for (const id of ["trip", "film", "plain"]) {
+      const remove = task(id).getByRole("button", {name:"Delete todo"});
+      const box = (await remove.boundingBox())!;
+      expect(row.x + row.width - box.x - box.width).toBeCloseTo(4, 0);
+    }
+  };
+  await page.evaluate(() => document.fonts.ready);
+  if (info.project.name === "desktop") await trip.hover();
+  await checkLayout();
+  await click(details);
+  await expect(trip.getByText("Leave Friday")).toBeVisible();
+  await expect(trip.getByRole("checkbox", {name:"Book tickets"})).toBeChecked();
+  await checkLayout();
+  await click(note);
+  const editor = trip.getByRole("textbox", {name:"Notes", exact:true});
+  await expect(editor).toBeFocused();
+  await editor.press("Escape");
+  await expect(details).toBeFocused();
+  await click(priority);
+  await expect(page.getByRole("button", {name:/Medium/, pressed:true})).toBeVisible();
+  await page.keyboard.press("Escape");
 });
 
 // Run serially against a local build with a throwaway MCP token. Never

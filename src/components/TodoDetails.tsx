@@ -99,8 +99,8 @@ interface DetailsIndicatorProps {
 }
 
 /**
- * The chevron carries the checklist count. Interactive rows have a separate
- * note button, while the drag overlay keeps a static notes glyph.
+ * The chevron carries the checklist count. Headings and the drag overlay
+ * use a static notes glyph in place of the separate note button.
  */
 export function DetailsIndicator({
   todo,
@@ -113,14 +113,15 @@ export function DetailsIndicator({
   const progress = checklistProgress(todo.checklist);
   const complete = progress !== null && progress.done === progress.total;
   const look = cn(
-    "inline-flex h-11 min-w-11 mouse:h-6 mouse:min-w-6 items-center justify-center rounded-sm px-1 align-top text-xs leading-6 font-normal tracking-normal normal-case tabular-nums",
-    complete ? "text-purple-400/80" : "text-muted-foreground",
+    "rule-control inline-flex items-center justify-center gap-0.5 rounded-sm font-normal tracking-normal normal-case tabular-nums",
+    complete ? "text-purple-400" : "text-[#bbb]",
     className
   );
   const content = (
     <>
-      <DetailsGlyph className={cn("size-3.5", expanded && "rotate-90")} />
-      {progress ? formatProgress(progress) : !onToggle && <StickyNote className="size-3" />}
+      <DetailsGlyph className={cn("size-3", expanded && "rotate-90")} />
+      {progress && formatProgress(progress)}
+      {todo.notes && (!onToggle || todo.text.startsWith("# ")) && <StickyNote className="size-3" />}
     </>
   );
 
@@ -146,8 +147,7 @@ export function DetailsIndicator({
       onTouchStart={contain}
       className={cn(
         look,
-        "cursor-pointer transition-colors duration-150 hover:text-white/80 aria-expanded:text-white/80",
-        FOCUS_RING
+        "cursor-pointer transition-colors duration-150 hover:text-white aria-expanded:text-white/90 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400"
       )}
     >
       {content}
@@ -199,7 +199,7 @@ export function DetailsPanel({ id, todo, source, target, onTitle, onNotes, onSel
       onPointerDown={contain}
       onMouseDown={contain}
       onTouchStart={contain}
-      className="cursor-auto pl-11 mouse:pl-5"
+      className="relative cursor-auto pl-11 mouse:pl-5"
     >
       {selected && (
         <Notes

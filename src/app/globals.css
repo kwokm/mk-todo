@@ -164,7 +164,9 @@
     position: relative;
     flex-shrink: 0;
   }
-  .notebook-lines > :not(.notebook-fill)::after {
+  .notebook-lines > :not(.notebook-fill, .task-row)::after,
+  .task-line::after,
+  [data-details-panel]::after {
     content: "";
     position: absolute;
     inset-inline: 0;
@@ -183,12 +185,64 @@
     box-shadow: inset 3px 0 0 #c084fc;
   }
   /* Keep the left edge neutral and tint the rule toward the priority number. */
-  .notebook-lines > .priority-rule::after {
+  [data-priority] > .task-line::after {
     background-image: linear-gradient(
       to right,
       transparent 5%,
       color-mix(in srgb, var(--priority-color) 55%, transparent)
     );
+  }
+  /* The marks straddle the title rule, independent of the action toolbar.
+     Match the notebook behind the gap, even over a focused title. */
+  .task-indicators {
+    position: absolute;
+    z-index: 1;
+    right: 15px;
+    bottom: 0;
+    transform: translateY(50%);
+    display: flex;
+    align-items: center;
+    height: 14px;
+    padding-inline: 1px;
+    background: #111;
+    font-size: 11px;
+    line-height: 14px;
+  }
+  [data-todo-source^="list:"] .task-indicators {
+    background: #0a0a0a;
+  }
+  .rule-control {
+    min-width: 18px;
+    height: 16px;
+    padding-inline: 3px;
+  }
+  .rule-priority:not(:first-child) {
+    position: relative;
+    margin-left: 3px;
+    padding-inline: 8px 5px;
+  }
+  .rule-priority:not(:first-child)::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    width: 1px;
+    height: 14px;
+    background: rgb(255 255 255 / 19%);
+  }
+  /* Give touch targets their own space on both sides of the rule. */
+  @media (pointer: coarse) {
+    .task-line:has(.task-indicators) {
+      padding-bottom: 22px;
+      margin-bottom: 22px;
+    }
+    .rule-control {
+      min-width: 44px;
+      height: 44px;
+    }
+    .rule-priority:not(:first-child) {
+      margin: 0;
+      padding: 0;
+    }
   }
   /* Continues the 32px ruling into any height left below the last row. */
   .notebook-fill {

@@ -120,7 +120,7 @@ describe("a row's details at rest", () => {
     expect(screen.getByText("Pack for the trip").parentElement).toContainElement(count);
     // At rest, never hidden, in the quiet meta tone.
     expect(classesOf(count)).not.toContain("row-reveal");
-    expect(classesOf(count)).toEqual(expect.arrayContaining(["text-xs", "tabular-nums", "text-muted-foreground"]));
+    expect(classesOf(count)).toEqual(expect.arrayContaining(["rule-control", "tabular-nums", "text-[#bbb]"]));
     // A row with details opens them from the count, not from another control.
     expect(screen.queryByRole("button", { name: "Add details" })).not.toBeInTheDocument();
   });
@@ -129,8 +129,8 @@ describe("a row's details at rest", () => {
     renderRow({ checklist: [item("a", true), item("b", true)] });
 
     const count = button("Details: 2 of 2 subtasks done");
-    expect(classesOf(count)).toContain("text-purple-400/80");
-    expect(classesOf(count)).not.toContain("text-muted-foreground");
+    expect(classesOf(count)).toContain("text-purple-400");
+    expect(classesOf(count)).not.toContain("text-[#bbb]");
   });
 
   it("dims a done todo's text, never the indicator after it", () => {
@@ -144,7 +144,7 @@ describe("a row's details at rest", () => {
     for (let el: HTMLElement | null = count; el && el !== row.parentElement; el = el.parentElement) {
       expect(classesOf(el).filter((c) => /^opacity-|line-through/.test(c))).toEqual([]);
     }
-    expect(classesOf(count)).toContain("text-muted-foreground");
+    expect(classesOf(count)).toContain("text-[#bbb]");
   });
 
   it("marks notes alone with the details glyph, and notes beside a checklist in its label", () => {
