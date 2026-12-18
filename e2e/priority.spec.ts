@@ -33,6 +33,10 @@ test("inline shortcuts, priority choices, canonical editing and clearing", async
     const task = await (await created).json();
     await expect(rows.first()).toHaveAttribute("data-todo-id", task.id);
     await expect(rows.first()).toHaveAttribute("data-priority", "1");
+    const savedRow = column.locator(`[data-todo-id="${task.id}"]`);
+    const rule = () => savedRow.evaluate(row => getComputedStyle(row.parentElement!, "::after").backgroundImage);
+    const urgentRule = await rule();
+    expect(urgentRule).toContain("linear-gradient");
     await input.press("Escape");
     await rows.first().getByText(`First ${marker}`).click();
     const edit = page.getByLabel("Edit task");
@@ -41,11 +45,13 @@ test("inline shortcuts, priority choices, canonical editing and clearing", async
     const changed = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(task.id));
     await edit.blur();
     expect((await (await changed).json()).priority).toBe(2);
+    await expect.poll(rule).not.toBe(urgentRule);
+    expect(await rule()).toContain("linear-gradient");
     await rows.first().getByRole("button", {name:/Priority and focus/}).click();
     const cleared = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(task.id));
     await page.getByRole("button",{name:"No priority"}).click();
     expect((await (await cleared).json()).priority).toBeNull();
-    const savedRow = column.locator(`[data-todo-id="${task.id}"]`);
+    await expect.poll(rule).toBe("none");
     const trigger = savedRow.getByRole("button", { name: /Priority and focus/ });
     for (const checked of [false, true]) {
       await trigger.click();

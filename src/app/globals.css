@@ -173,6 +173,14 @@
     background: rgba(255, 255, 255, 0.06);
     pointer-events: none;
   }
+  /* Keep the left edge neutral and tint the rule toward the priority number. */
+  .notebook-lines > .priority-rule::after {
+    background-image: linear-gradient(
+      to right,
+      transparent 5%,
+      color-mix(in srgb, var(--priority-color) 55%, transparent)
+    );
+  }
   /* Continues the 32px ruling into any height left below the last row. */
   .notebook-fill {
     position: relative;
