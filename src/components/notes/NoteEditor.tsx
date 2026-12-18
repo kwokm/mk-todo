@@ -7,7 +7,6 @@ import {
   EditorState,
   StateField,
   StateEffect,
-  Compartment,
 } from "@codemirror/state";
 import { history, historyKeymap, defaultKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
@@ -15,16 +14,10 @@ import { GFM } from "@lezer/markdown";
 import type { DailyNote, Passage } from "@/lib/notes";
 import { decorate } from "./decorate";
 
-type Decor = { bookmarks: Passage[]; hits: Passage[]; current?: Passage };
+type Decor = { hits: Passage[]; current?: Passage };
 const remoteChange = Annotation.define<boolean>();
 const refresh = StateEffect.define<Decor>();
 const focusEffect = StateEffect.define<boolean>();
-const mode = new Compartment();
-const access = (preview: boolean) => [
-  EditorState.readOnly.of(preview),
-  EditorView.editable.of(!preview),
-];
-
 export type Selection = Passage & {
   date: string;
   view: EditorView;
@@ -34,7 +27,6 @@ export function formatSelection(
   { view, from, to, text }: Selection,
   delimiter: string,
 ) {
-  if (view.state.readOnly) return;
   const remove =
     text.startsWith(delimiter) &&
     text.endsWith(delimiter) &&
@@ -52,12 +44,11 @@ export function formatSelection(
 type Props = {
   note: DailyNote;
   label: string;
-  preview: boolean;
   hits: Passage[];
   current?: Passage;
   change: (note: DailyNote) => void;
   register: (date: string, view: EditorView | null) => void;
-  select: (selection: Selection | null, action?: "task" | "bookmark") => void;
+  select: (selection: Selection | null, action?: "task") => void;
 };
 export function NoteEditor(props: Props) {
   const parent = useRef<HTMLDivElement>(null);
@@ -70,39 +61,25 @@ export function NoteEditor(props: Props) {
   useLayoutEffect(() => {
     const field = StateField.define({
       create(state) {
-        const { note, hits, current } = latest.current;
-        const { bookmarks } = note;
+        const { hits, current } = latest.current;
         return {
-          bookmarks,
           hits,
           current,
           focused: false,
-          ranges: decorate(state, false, bookmarks, hits, current),
+          ranges: decorate(state, false, hits, current),
         };
       },
       update(value, tr) {
-        let { focused, hits, current, bookmarks } = value;
+        let { focused, hits, current } = value;
         for (const effect of tr.effects) {
           if (effect.is(focusEffect)) focused = effect.value;
-          if (effect.is(refresh)) ({ hits, current, bookmarks } = effect.value);
-        }
-        if (tr.docChanged && !tr.annotation(remoteChange)) {
-          bookmarks = bookmarks
-            .map((b) => ({
-              from: tr.changes.mapPos(b.from, 1),
-              to: tr.changes.mapPos(b.to, -1),
-            }))
-            .filter(
-              (b) =>
-                b.to > b.from && tr.newDoc.sliceString(b.from, b.to).trim(),
-            );
+          if (effect.is(refresh)) ({ hits, current } = effect.value);
         }
         return {
           focused,
           hits,
           current,
-          bookmarks,
-          ranges: decorate(tr.state, focused, bookmarks, hits, current),
+          ranges: decorate(tr.state, focused, hits, current),
         };
       },
       provide: (f) => EditorView.decorations.from(f, (v) => v.ranges),
@@ -123,7 +100,7 @@ export function NoteEditor(props: Props) {
         },
       };
     }
-    const { note, register, preview, label } = latest.current;
+    const { note, register, label } = latest.current;
     let frame = 0;
     const view = new EditorView({
       parent: parent.current!,
@@ -131,7 +108,6 @@ export function NoteEditor(props: Props) {
       extensions: [
         markdown({ extensions: [GFM] }),
         history(),
-        mode.of(access(preview)),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({
           "aria-label": label + " notes",
@@ -142,7 +118,6 @@ export function NoteEditor(props: Props) {
           shortcut("Mod-b", (s) => formatSelection(s, "**")),
           shortcut("Mod-i", (s) => formatSelection(s, "*")),
           shortcut("Mod-Enter", (s) => latest.current.select(s, "task")),
-          shortcut("Mod-Shift-b", (s) => latest.current.select(s, "bookmark")),
           ...defaultKeymap,
           ...historyKeymap,
         ]),
@@ -156,7 +131,6 @@ export function NoteEditor(props: Props) {
             latest.current.change({
               ...latest.current.note,
               markdown: update.state.doc.toString(),
-              bookmarks: update.state.field(field).bookmarks,
             });
           if (update.selectionSet || update.docChanged || update.focusChanged) {
             cancelAnimationFrame(frame);
@@ -176,14 +150,10 @@ export function NoteEditor(props: Props) {
       viewRef.current = null;
     };
   }, [date]);
-  const { note, preview, hits, current } = props;
+  const { note, hits, current } = props;
   useLayoutEffect(() => {
     const view = viewRef.current!;
-    const effects: StateEffect<unknown>[] = [
-      refresh.of({ bookmarks: note.bookmarks, hits, current }),
-    ];
-    if (view.state.readOnly !== preview)
-      effects.push(mode.reconfigure(access(preview)));
+    const effects: StateEffect<unknown>[] = [refresh.of({ hits, current })];
     if (view.state.doc.toString() !== note.markdown) {
       view.dispatch({
         effects,
@@ -194,6 +164,6 @@ export function NoteEditor(props: Props) {
         ],
       });
     } else view.dispatch({ effects });
-  }, [note.markdown, note.bookmarks, preview, hits, current]);
+  }, [note.markdown, hits, current]);
   return <div ref={parent} />;
 }

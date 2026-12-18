@@ -13,10 +13,8 @@ import {
   ArrowUp,
   Bookmark,
   CalendarDays,
-  Eye,
   Maximize2,
   Minimize2,
-  Pencil,
   Search,
   X,
   Plus,
@@ -99,9 +97,6 @@ function Period({ date, previous }: { date: string; previous?: string }) {
     </>
   );
 }
-function bookmarkIndex(note: DailyNote, s: Passage) {
-  return note.bookmarks.findIndex((b) => s.from < b.to && s.to > b.from);
-}
 function Saved({
   notes,
   go,
@@ -111,46 +106,37 @@ function Saved({
   go: (n: NoteRequest) => void;
   change: (n: DailyNote) => void;
 }) {
-  const excerpts = notes.flatMap((note) =>
-    note.bookmarks.map((range, i) => (
-      <div
-        key={note.date + ":" + i}
-        className="flex items-center border-t border-white/10"
-      >
-        <button
-          className="min-h-11 min-w-0 flex-1 rounded-md p-3 text-left hover:bg-white/5 focus-visible:ring-2"
-          onClick={() => go({ date: note.date, passage: range })}
-        >
-          <span className="block text-xs text-purple-300 mb-1">
-            {format(parseISO(note.date), "EEE, MMM d, yyyy")}
-          </span>
-          <span className="line-clamp-4 wrap-anywhere">
-            {note.markdown.slice(range.from, range.to)}
-          </span>
-        </button>
-        <IconButton
-          title="Remove bookmark"
-          onClick={() =>
-            change({
-              ...note,
-              bookmarks: note.bookmarks.filter((b) => b !== range),
-            })
-          }
-        >
-          <X />
-        </IconButton>
-      </div>
-    )),
-  );
+  const saved = notes.filter((n) => n.bookmarked);
   return (
     <>
-      <h2 className="p-3 font-medium">Bookmarks</h2>
-      {excerpts.length ? (
-        excerpts
+      <h2 className="p-3 font-medium">Bookmarked days</h2>
+      {saved.length ? (
+        saved.map((note) => (
+          <div
+            key={note.date}
+            className="flex items-center border-t border-white/10"
+          >
+            <button
+              className="min-h-11 min-w-0 flex-1 rounded-md p-3 text-left hover:bg-white/5 focus-visible:ring-2"
+              onClick={() => go({ date: note.date })}
+            >
+              <span className="block text-xs text-purple-300">
+                {format(parseISO(note.date), "EEE, MMM d, yyyy")}
+              </span>
+              <span className="line-clamp-2 wrap-anywhere">
+                {note.markdown.replace(/^#+\s+/gm, "")}
+              </span>
+            </button>
+            <IconButton
+              title={"Unbookmark " + note.date}
+              onClick={() => change({ ...note, bookmarked: false })}
+            >
+              <Bookmark className="fill-purple-300 text-purple-300" />
+            </IconButton>
+          </div>
+        ))
       ) : (
-        <p className="p-3 text-white/70">
-          Select a passage and choose the bookmark icon to save it here.
-        </p>
+        <p className="p-3 text-white/70">No bookmarked days yet.</p>
       )}
     </>
   );
@@ -177,7 +163,6 @@ export default function NotesPanel({
     if (v) views.current.set(date, v);
     else views.current.delete(date);
   }, []);
-  const [preview, setPreview] = useState(false);
   const [dialog, setDialog] = useState<"calendar" | "saved" | null>(null);
   const [task, setTask] = useState("");
   const [cursor, setCursor] = useState<NoteRequest | null>(null);
@@ -210,7 +195,11 @@ export default function NotesPanel({
     const map = new Map(
       notes
         .filter(
-          (n) => n.markdown || n.date === cursor?.date || n.date === today,
+          (n) =>
+            n.markdown ||
+            n.bookmarked ||
+            n.date === cursor?.date ||
+            n.date === today,
         )
         .map((n) => [n.date, n]),
     );
@@ -354,7 +343,6 @@ export default function NotesPanel({
   useEffect(() => {
     if (!request) return;
     const frame = requestAnimationFrame(() => {
-      setPreview(false);
       go(request);
     });
     return () => cancelAnimationFrame(frame);
@@ -393,27 +381,9 @@ export default function NotesPanel({
     });
     return () => cancelAnimationFrame(frame);
   }, [cursor, current, updatePosition, opened, loaded, today, finder]);
-  function bookmark(s: Selection) {
-    const n = notes.find((n) => n.date === s.date);
-    if (!n) return;
-    const found = bookmarkIndex(n, s);
-    book.edit({
-      ...n,
-      bookmarks:
-        found < 0
-          ? [...n.bookmarks, { from: s.from, to: s.to }]
-          : n.bookmarks.filter((_, i) => i !== found),
-    });
-    s.view.dispatch({ selection: { anchor: s.to } });
-    setToolbar(null);
-  }
-  function select(s: Selection | null, action?: "task" | "bookmark") {
+  function select(s: Selection | null, action?: "task") {
     if (!s || finder || task) {
       setToolbar(null);
-      return;
-    }
-    if (action === "bookmark") {
-      bookmark(s);
       return;
     }
     if (action === "task") {
@@ -425,18 +395,12 @@ export default function NotesPanel({
     if (!r || r.top < 50) return;
     setToolbar({
       s,
-      x: Math.min(window.innerWidth - 286, Math.max(6, r.left - 10)),
+      x: Math.min(window.innerWidth - 237, Math.max(6, r.left - 10)),
       y: r.top < 155 ? r.bottom + 8 : r.top - 56,
     });
   }
   const move = (delta: number) =>
     setIndex((i) => (i + delta + hits.length) % hits.length);
-  const selected = toolbar && notes.find((n) => n.date === toolbar.s.date);
-  const bookmarked = !!(
-    toolbar &&
-    selected &&
-    bookmarkIndex(selected, toolbar.s) >= 0
-  );
   if (!opened) return null;
   return (
     <>
@@ -446,7 +410,6 @@ export default function NotesPanel({
           "daily-notes",
           expanded && "expanded",
           drag && "resizing",
-          preview && "reading",
         )}
         style={{ width: width || undefined }}
       >
@@ -510,16 +473,18 @@ export default function NotesPanel({
                 className="[--cell-size:44px] p-1"
                 showOutsideDays={false}
                 modifiers={{
+                  bookmarked: notes
+                    .filter((n) => n.bookmarked)
+                    .map((n) => parseISO(n.date)),
                   written: notes
                     .filter((n) => n.markdown.trim())
                     .map((n) => parseISO(n.date)),
                 }}
-                modifiersClassNames={{ written: "has-note" }}
-                onDayClick={(day) => {
-                  if (!notes.some((n) => n.date === formatDateKey(day)))
-                    setPreview(false);
-                  go({ date: formatDateKey(day) });
+                modifiersClassNames={{
+                  written: "has-note",
+                  bookmarked: "bookmarked-day",
                 }}
+                onDayClick={(day) => go({ date: formatDateKey(day) })}
               />
               <Button
                 variant="ghost"
@@ -542,7 +507,7 @@ export default function NotesPanel({
             onOpenChange={(open) => setDialog(open ? "saved" : null)}
           >
             <PopoverTrigger asChild>
-              <IconButton title="Bookmarked passages">
+              <IconButton title="Bookmarked days">
                 <Bookmark />
               </IconButton>
             </PopoverTrigger>
@@ -554,13 +519,6 @@ export default function NotesPanel({
               <Saved notes={notes} go={go} change={book.edit} />
             </PopoverContent>
           </Popover>
-          <IconButton
-            title={preview ? "Back to editing" : "Reading preview"}
-            aria-pressed={preview}
-            onClick={() => setPreview(!preview)}
-          >
-            {preview ? <Pencil /> : <Eye />}
-          </IconButton>
           <IconButton
             title={expanded ? "Show tasks" : "Expand notes"}
             className="size-11 max-md:hidden text-white/70"
@@ -661,7 +619,7 @@ export default function NotesPanel({
                 </Button>
               </>
             ) : error === "invalid" ? (
-              "Check the 50,000 character and 500 bookmark limits."
+              "Check the 50,000 character limit."
             ) : (
               <>
                 Draft unsaved.{" "}
@@ -710,22 +668,26 @@ export default function NotesPanel({
                       >
                         {title} · {format(d, "MMM d")}
                       </button>
-                      {!!n.bookmarks.length && (
+                      <div className="order-3 flex items-center -mr-3">
                         <IconButton
-                          title={"Bookmarks for " + n.date}
-                          className="size-11 order-3 text-purple-300"
+                          title={
+                            (n.bookmarked ? "Unbookmark " : "Bookmark ") +
+                            n.date
+                          }
+                          aria-pressed={n.bookmarked}
                           onClick={() =>
-                            go({ date: n.date, passage: n.bookmarks[0] })
+                            book.edit({ ...n, bookmarked: !n.bookmarked })
                           }
                         >
-                          <Bookmark className="fill-current" />
+                          <Bookmark
+                            className={cn(n.bookmarked && "fill-current")}
+                          />
                         </IconButton>
-                      )}
+                      </div>
                     </div>
                     <NoteEditor
                       note={n}
                       label={title}
-                      preview={preview}
                       change={book.edit}
                       register={register}
                       select={select}
@@ -768,28 +730,17 @@ export default function NotesPanel({
             Create task
           </Button>
           <IconButton
-            title={bookmarked ? "Remove bookmark" : "Bookmark passage"}
-            aria-pressed={bookmarked}
-            onClick={() => bookmark(toolbar.s)}
+            title="Bold"
+            onClick={() => formatSelection(toolbar.s, "**")}
           >
-            <Bookmark />
+            <Bold />
           </IconButton>
-          {!preview && (
-            <>
-              <IconButton
-                title="Bold"
-                onClick={() => formatSelection(toolbar.s, "**")}
-              >
-                <Bold />
-              </IconButton>
-              <IconButton
-                title="Italic"
-                onClick={() => formatSelection(toolbar.s, "*")}
-              >
-                <Italic />
-              </IconButton>
-            </>
-          )}
+          <IconButton
+            title="Italic"
+            onClick={() => formatSelection(toolbar.s, "*")}
+          >
+            <Italic />
+          </IconButton>
         </div>
       )}
       {task && (

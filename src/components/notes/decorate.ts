@@ -5,14 +5,11 @@ import type { Passage } from "@/lib/notes";
 // Keep Markdown as the underlying document. Reveal delimiters on the active line only.
 // Widgets and text decorations never inject note HTML into the DOM.
 class Token extends WidgetType {
-  constructor(
-    readonly symbol: string,
-    readonly disabled: boolean,
-  ) {
+  constructor(readonly symbol: string) {
     super();
   }
   eq(w: Token) {
-    return this.disabled === w.disabled && w.symbol === this.symbol;
+    return w.symbol === this.symbol;
   }
   toDOM(view: EditorView) {
     if (this.symbol.startsWith("[")) {
@@ -20,13 +17,12 @@ class Token extends WidgetType {
       x.className = "checkmark";
       x.type = "checkbox";
       x.checked = this.symbol !== "[ ]";
-      x.disabled = this.disabled;
       x.setAttribute("aria-label", "Toggle checklist item");
       x.onchange = () => {
         const at = view.posAtDOM(x);
         const line = view.state.doc.lineAt(at);
         const index = line.text.search(/\[[ xX]\]/);
-        if (index >= 0 && !view.state.readOnly)
+        if (index >= 0)
           view.dispatch({
             changes: {
               from: line.from + index + 1,
@@ -46,15 +42,12 @@ class Token extends WidgetType {
 export function decorate(
   state: EditorState,
   focused: boolean,
-  bookmarks: Passage[],
   hits: Passage[],
   current?: Passage,
 ) {
-  const reading = state.readOnly;
   const ranges: Range<Decoration>[] = [],
     doc = state.doc,
-    active =
-      focused && !reading ? doc.lineAt(state.selection.main.head).number : 0;
+    active = focused ? doc.lineAt(state.selection.main.head).number : 0;
   const add = (d: Decoration, f: number, t: number) => {
     if (t > f) ranges.push(d.range(f, t));
   };
@@ -63,7 +56,7 @@ export function decorate(
   const mark = (cls: string, f: number, t: number, options = {}) =>
     add(Decoration.mark({ class: cls, ...options }), f, t);
   const replace = (f: number, t: number, s: string) =>
-    add(Decoration.replace(s ? { widget: new Token(s, reading) } : {}), f, t);
+    add(Decoration.replace(s ? { widget: new Token(s) } : {}), f, t);
   const marker = (f: number, t: number, show = false, s = "") =>
     show ? mark("md-marker", f, t) : replace(f, t, s);
   syntaxTree(state).iterate({
@@ -135,7 +128,6 @@ export function decorate(
       mark("highlight", a + 2, b - 2);
     }
   }
-  for (const b of bookmarks) mark("saved", b.from, b.to);
   for (const r of hits)
     if (r.to <= doc.length) mark(r === current ? "here" : "hit", r.from, r.to);
   return Decoration.set(ranges, true);

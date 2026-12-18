@@ -26,15 +26,17 @@ test("write Markdown, bookmark, navigate, search and reopen a daily note", async
   await page.keyboard.type("## First draft");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Remember this");
-  await page.keyboard.press("Shift+Home");
-  await page
-    .getByRole("button", { name: "Bookmark passage", exact: true })
+  await expect(
+    panel.getByRole("button", { name: "Reading preview" }),
+  ).toHaveCount(0);
+  await panel
+    .getByRole("button", { name: "Bookmark " + today, exact: true })
     .click();
   await expect(panel.getByText("First draft", { exact: true })).toBeVisible();
-  await expect.poll(() => notes[today]?.bookmarks.length).toBe(1);
-  await panel.getByRole("button", { name: "Reading preview" }).click();
-  await expect(editor).not.toHaveAttribute("contenteditable", "true");
-  await panel.getByRole("button", { name: "Back to editing" }).click();
+  await expect.poll(() => notes[today]?.bookmarked).toBe(true);
+  await panel.getByRole("button", { name: "Browse dates" }).click();
+  await expect(page.locator(".bookmarked-day")).toHaveCount(1);
+  await page.keyboard.press("Escape");
   await panel.getByRole("button", { name: "Find in notes" }).click();
   await panel.getByPlaceholder("Find in notes").fill("quiet");
   await expect(panel.locator(".here")).toHaveText("quiet");
@@ -44,9 +46,13 @@ test("write Markdown, bookmark, navigate, search and reopen a daily note", async
   await page.keyboard.press("Escape");
   await page.reload();
   await page.getByRole("button", { name: "Notes", exact: true }).click();
-  await panel.getByRole("button", { name: "Bookmarked passages" }).click();
+  await panel.getByRole("button", { name: "Bookmarked days" }).click();
   await page.getByRole("button", { name: /Remember this/ }).click();
   await expect(editor).toContainText("Remember this");
+  await panel.getByRole("button", { name: "Unbookmark " + today }).click();
+  await expect.poll(() => notes[today]?.bookmarked).toBe(false);
+  await panel.getByRole("button", { name: "Browse dates" }).click();
+  await expect(page.locator(".bookmarked-day")).toHaveCount(0);
 });
 
 test("create a task from a passage and undo without changing the source", async ({

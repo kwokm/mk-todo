@@ -111,7 +111,7 @@
     z-index: 3;
     gap: 12px;
   }
-  .stamp button:first-child {
+  .stamp > button:first-child {
     font-size: 12px;
     letter-spacing: 0.01em;
     color: #b0acb7;
@@ -119,7 +119,7 @@
     min-height: 44px;
     cursor: pointer;
   }
-  .stamp button:first-child:hover {
+  .stamp > button:first-child:hover {
     color: white;
   }
   .stamp:after {
@@ -132,7 +132,7 @@
   .current .stamp:after {
     background: #53376a;
   }
-  .current .stamp button:first-child {
+  .current .stamp > button:first-child {
     color: var(--lav);
   }
   button:focus-visible,
@@ -147,8 +147,7 @@
   }
   section:hover .cm-editor,
   .current .cm-editor,
-  .cm-editor.cm-focused,
-  &.reading .cm-editor {
+  .cm-editor.cm-focused {
     color: #eeeef1;
   }
   .note-paper .cm-editor.cm-focused,
@@ -263,10 +262,6 @@
     margin: 0 4px 0 0;
     vertical-align: -2px;
   }
-  .saved {
-    border-bottom: 1px dotted #b98beb;
-    background: #b47bff10;
-  }
   .cm-line .hit {
     background: #68551d;
     color: white;
@@ -284,22 +279,29 @@
   border: 1px solid #45434c;
   border-radius: 12px;
 }
-.has-note {
+.note-pop :is(.has-note, .bookmarked-day) {
   position: relative;
 }
-.has-note:after {
+.note-pop :is(.has-note, .bookmarked-day)::after {
   content: "";
   position: absolute;
   bottom: 5px;
-  left: calc(50% - 2px);
+  left: 50%;
+  transform: translateX(-50%);
   width: 4px;
   height: 4px;
-  background: #c59aff;
+  background: #a09ca8;
   border-radius: 50%;
   pointer-events: none;
 }
-.note-pop .has-note:has([data-selected-single="true"]):after {
-  background: white;
+.note-pop .bookmarked-day::after {
+  background: #bc84ff;
+  width: 6px;
+  height: 6px;
+}
+.note-pop [data-selected-single="true"] {
+  background: #423254;
+  box-shadow: inset 0 0 0 1px #a979e2;
 }
 @keyframes notes-open {
   from {
