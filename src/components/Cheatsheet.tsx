@@ -64,7 +64,8 @@ function Guide() {
 
       <Section title="Find & move">
         <Row keys={["N"]}>New task for today</Row>
-        <Row keys={[mod, "K"]}>Search tasks, lists and dates</Row>
+        <Row keys={[mod, "K"]}>Search tasks, lists, dates and notes</Row>
+        <Row keys={[mod, "F"]}>Find in open daily notes</Row>
         <Row keys={[mod, "← / →"]}>Move a hovered task by a day</Row>
         <Row keys={["?"]}>Open this cheatsheet</Row>
         <p className="mt-2">Search for <span className="text-white">Dec 16</span> or <span className="text-white">12/16</span> to jump to a day, even when it’s empty.</p>

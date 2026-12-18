@@ -25,7 +25,9 @@ test("write Markdown, bookmark, navigate, search and reopen a daily note", async
   await editor.click();
   await page.keyboard.type("## First draft");
   await page.keyboard.press("Enter");
-  await page.keyboard.type("Remember this");
+  await page.keyboard.type("Remember this?");
+  await expect(page.getByRole("dialog", { name: "Cheatsheet" })).toHaveCount(0);
+  await expect(editor).toContainText("Remember this?");
   await expect(
     panel.getByRole("button", { name: "Reading preview" }),
   ).toHaveCount(0);
