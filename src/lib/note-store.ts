@@ -2,7 +2,7 @@ import { parser } from "@lezer/markdown";
 import { z } from "zod";
 import { redis } from "./redis";
 import { searchDate } from "./search-date";
-import { emptyNote, noteLimit, type DailyNote } from "./notes";
+import { emptyNote, normalizeNote, noteLimit, type DailyNote } from "./notes";
 
 export const noteDate = z
   .string()
@@ -18,26 +18,9 @@ const schema = z
     date: noteDate,
     markdown: noteText,
     version: noteVersion,
-    bookmarks: z
-      .array(
-        z
-          .object({
-            from: z.number().int().min(0),
-            to: z.number().int().positive(),
-          })
-          .strict(),
-      )
-      .max(500),
+    bookmarked: z.boolean(),
   })
-  .strict()
-  .refine((n) =>
-    n.bookmarks.every(
-      ({ from, to }) =>
-        from < to &&
-        to <= n.markdown.length &&
-        n.markdown.slice(from, to).trim().length > 0,
-    ),
-  );
+  .strict();
 export const noteRange = z
   .object({
     from: noteDate.optional(),
@@ -58,8 +41,8 @@ const conflict = () =>
   new NoteError("Note changed. Read the latest version before editing.", 409);
 
 export async function getNote(date: string) {
-  return (
-    (await redis.hget<DailyNote>(key, noteDate.parse(date))) ?? emptyNote(date)
+  return normalizeNote(
+    (await redis.hget<DailyNote>(key, noteDate.parse(date))) ?? emptyNote(date),
   );
 }
 
@@ -78,7 +61,9 @@ export async function notePage(input: z.infer<typeof noteRange>) {
   const rows = batch.length
     ? await redis.hmget<Record<string, DailyNote>>(key, ...batch)
     : null;
-  const notes = batch.flatMap((d) => (rows?.[d] ? [rows[d]] : []));
+  const notes = batch.flatMap((d) =>
+    rows?.[d] ? [normalizeNote(rows[d])] : [],
+  );
   return {
     notes,
     before: dates.length > batch.length ? batch.at(-1) : undefined,
@@ -88,9 +73,10 @@ export async function notePage(input: z.infer<typeof noteRange>) {
 // Compare and write inside Redis so a stale browser tab or agent can't win a race.
 export async function saveNote(input: unknown) {
   const note = schema.parse(input);
-  const next: DailyNote = note.markdown.trim()
-    ? { ...note, version: crypto.randomUUID() }
-    : emptyNote(note.date);
+  const next: DailyNote =
+    note.markdown.trim() || note.bookmarked
+      ? { ...note, version: crypto.randomUUID() }
+      : emptyNote(note.date);
   const ok = await redis.eval<string[], number>(
     `
  local raw=redis.call("HGET",KEYS[1],ARGV[1])
@@ -111,8 +97,7 @@ function appendText(markdown: string, text: string, heading?: string) {
     a
       ? a + (a.endsWith("\n\n") ? "" : a.endsWith("\n") ? "\n" : "\n\n") + b
       : b;
-  if (!heading)
-    return { markdown: join(markdown, text), offset: markdown.length };
+  if (!heading) return join(markdown, text);
   const headings: { depth: number; index: number; title: string }[] = [];
   parser.parse(markdown).iterate({
     enter(node) {
@@ -135,35 +120,32 @@ function appendText(markdown: string, text: string, heading?: string) {
   const found = headings.filter((h) => h.title === heading);
   if (found.length > 1)
     throw new NoteError("More than one section matches that heading.");
-  if (!found.length)
-    return {
-      markdown: join(markdown, "## " + heading + "\n" + text),
-      offset: markdown.length,
-    };
+  if (!found.length) return join(markdown, "## " + heading + "\n" + text);
   const start = found[0];
   const end =
     headings.find((h) => h.index > start.index && h.depth <= start.depth)
       ?.index ?? markdown.length;
-  return {
-    markdown:
-      join(markdown.slice(0, end), text) +
-      (end < markdown.length ? "\n\n" + markdown.slice(end) : ""),
-    offset: end,
-  };
+  return (
+    join(markdown.slice(0, end), text) +
+    (end < markdown.length ? "\n\n" + markdown.slice(end) : "")
+  );
 }
 
-export async function appendNote(date: string, text: string, heading?: string) {
+export async function appendNote(
+  date: string,
+  text: string,
+  heading?: string,
+  bookmarked?: boolean,
+) {
   for (let tries = 0; tries < 3; tries++) {
     const note = await getNote(date);
-    const { markdown, offset } = appendText(note.markdown, text, heading);
-    const delta = markdown.length - note.markdown.length;
-
-    const bookmarks = note.bookmarks.map(({ from, to }) => ({
-      from: from >= offset ? from + delta : from,
-      to: to > offset ? to + delta : to,
-    }));
+    const markdown = appendText(note.markdown, text, heading);
     try {
-      return await saveNote({ ...note, markdown, bookmarks });
+      return await saveNote({
+        ...note,
+        markdown,
+        bookmarked: bookmarked ?? note.bookmarked,
+      });
     } catch (error) {
       if (!(error instanceof NoteError && error.status === 409)) throw error;
     }
@@ -173,30 +155,25 @@ export async function appendNote(date: string, text: string, heading?: string) {
 export async function editNote(
   date: string,
   version: string | null,
-  markdown: string,
-  bookmarks?: DailyNote["bookmarks"],
+  markdown?: string,
+  bookmarked?: boolean,
 ) {
+  if (markdown === undefined && bookmarked === undefined)
+    throw new NoteError("Supply markdown or bookmarked.");
   const note = await getNote(date);
   if (note.version !== version) throw conflict();
-  const mapped =
-    bookmarks ??
-    note.bookmarks.map(({ from, to }) => {
-      const passage = note.markdown.slice(from, to);
-      const start = markdown.indexOf(passage);
-      if (start < 0 || start !== markdown.lastIndexOf(passage))
-        throw new NoteError(
-          "Cannot locate a bookmark uniquely. Supply updated bookmark ranges.",
-        );
-      return { from: start, to: start + passage.length };
-    });
-  return saveNote({ date, version, markdown, bookmarks: mapped });
+  return saveNote({
+    ...note,
+    markdown: markdown ?? note.markdown,
+    bookmarked: bookmarked ?? note.bookmarked,
+  });
 }
 export function noteFailure(error: unknown) {
   if (error instanceof NoteError)
     return { error: error.message, status: error.status };
   if (error instanceof z.ZodError)
     return {
-      error: "Invalid date, version, Markdown length or bookmark range.",
+      error: "Invalid date, version, Markdown length or bookmark state.",
       status: 400,
     };
   return {

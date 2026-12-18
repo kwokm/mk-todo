@@ -38,7 +38,7 @@ export function registerNotes(server: McpServer, today: () => string) {
     "get_daily_notes",
     {
       description:
-        "Read a daily Markdown note with version and bookmarks. Alternatively, use from and/or to for an inclusive range, newest first. Pass returned before to continue.",
+        "Read a daily Markdown note with version and bookmarked status. Alternatively, use from and/or to for an inclusive range, newest first. Pass returned before to continue.",
       inputSchema: noteRange.extend({ date }),
       annotations: read,
     },
@@ -79,6 +79,7 @@ export function registerNotes(server: McpServer, today: () => string) {
       inputSchema: z
         .object({
           date,
+          bookmarked: z.boolean().optional(),
           markdown: noteText.refine((s) => !!s.trim()),
           heading: z
             .string()
@@ -96,30 +97,20 @@ export function registerNotes(server: McpServer, today: () => string) {
         openWorldHint: false,
       },
     },
-    ({ date, markdown, heading }) =>
-      result(() => appendNote(date ?? today(), markdown, heading)),
+    ({ date, markdown, heading, bookmarked }) =>
+      result(() => appendNote(date ?? today(), markdown, heading, bookmarked)),
   );
   server.registerTool(
     "edit_daily_notes",
     {
       description:
-        "Replace a day's Markdown using the version from get_daily_notes (null only for an empty day). Omit bookmarks to preserve uniquely matched excerpts. Explicit bookmarks replace all ranges, using UTF-16 offsets [from,to). Read before retrying a conflict.",
+        "Update a day using its version from get_daily_notes (null for a missing day). Supply markdown, bookmarked or both. Omitted fields are preserved. Set markdown to an empty string and bookmarked to false to delete. Reread on conflict.",
       inputSchema: z
         .object({
           date: noteDate,
           version: noteVersion,
-          markdown: noteText,
-          bookmarks: z
-            .array(
-              z
-                .object({
-                  from: z.number().int().min(0),
-                  to: z.number().int().positive(),
-                })
-                .strict(),
-            )
-            .max(500)
-            .optional(),
+          markdown: noteText.optional(),
+          bookmarked: z.boolean().optional(),
         })
         .strict(),
       annotations: {
@@ -128,7 +119,7 @@ export function registerNotes(server: McpServer, today: () => string) {
         openWorldHint: false,
       },
     },
-    ({ date, version, markdown, bookmarks }) =>
-      result(() => editNote(date, version, markdown, bookmarks)),
+    ({ date, version, markdown, bookmarked }) =>
+      result(() => editNote(date, version, markdown, bookmarked)),
   );
 }

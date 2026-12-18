@@ -137,8 +137,18 @@ it("reads and appends one day without touching tasks",async()=>{
 it("searches only matching passages, with dates",async()=>{
  const date="2028-02-29";
  vi.mocked(redis.hkeys).mockResolvedValue([date]);
- vi.mocked(redis.hmget).mockResolvedValue({[date]:{date,markdown:"One thought",bookmarks:[],version:"v"}});
+ vi.mocked(redis.hmget).mockResolvedValue({[date]:{date,markdown:"One thought",bookmarked:false,version:"v"}});
  const result=await call("search_notes",{query:"THOUGHT"});
  expect(JSON.stringify(result)).toContain("One thought");
  expect(JSON.stringify(result)).toContain(date);
+});
+
+it("can bookmark a day using the version without replacing the Markdown",async()=>{
+ const date="2028-02-29";
+ vi.mocked(redis.hget).mockResolvedValue({date,markdown:"Keep this",bookmarked:false,version:"v"});
+ vi.mocked(redis.eval).mockResolvedValue(1);
+ const result=await call("edit_daily_notes",{date,version:"v",bookmarked:true});
+ expect(result.isError).toBeFalsy();
+ expect(JSON.parse((result.content as {text:string}[])[0].text)).toMatchObject({markdown:"Keep this",bookmarked:true});
+ expect((await call("edit_daily_notes",{date,version:"v"})).isError).toBe(true);
 });

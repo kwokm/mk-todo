@@ -1,4 +1,4 @@
-import { emptyNote, type DailyNote } from "@/lib/notes";
+import { emptyNote, normalizeNote, type DailyNote } from "@/lib/notes";
 
 type Issue = "conflict" | "failed" | "invalid";
 type State = {
@@ -31,23 +31,16 @@ export async function loadNotes(signal?: AbortSignal) {
 // With unrelated edits, "Append my draft" preserves the whole local document.
 function appendDraft(latest: DailyNote, draft: DailyNote, base: string) {
   const shared =
-    latest.markdown.startsWith(base) &&
-    draft.markdown.startsWith(base) &&
-    !draft.bookmarks.some((b) => b.from < base.length && b.to > base.length)
+    latest.markdown.startsWith(base) && draft.markdown.startsWith(base)
       ? base.length
       : 0;
   const suffix = draft.markdown.slice(shared).replace(/^\n{1,2}/, "");
-  const skip = draft.markdown.length - suffix.length;
   const prefix = latest.markdown + (suffix && latest.markdown ? "\n\n" : "");
-  const bookmarks = latest.bookmarks.slice();
-  for (const b of draft.bookmarks) {
-    const delta = b.to <= shared ? 0 : prefix.length - skip;
-    const from = b.from + delta,
-      to = b.to + delta;
-    if (!bookmarks.some((r) => r.from === from && r.to === to))
-      bookmarks.push({ from, to });
-  }
-  return { ...latest, markdown: prefix + suffix, bookmarks };
+  return {
+    ...latest,
+    markdown: prefix + suffix,
+    bookmarked: latest.bookmarked || draft.bookmarked,
+  };
 }
 
 // Keep the editor's optimistic document separate from the last acknowledged revision.
@@ -75,7 +68,7 @@ export class Notebook {
       );
       for (const { note: d, base } of drafts) {
         this.bases.set(d.date, base);
-        this.docs.set(d.date, d);
+        this.docs.set(d.date, normalizeNote(d));
         this.dirty.add(d.date);
       }
     } catch {

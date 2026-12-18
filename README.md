@@ -17,9 +17,9 @@ A personally optimized todo list and productivity engine — built around a note
 
 ### Daily notes
 
-Open **Notes** in the top bar for today’s writing space. Scroll up for earlier days, or use the calendar to jump to any date. Dots mark days with notes. A date heading brings its tasks into view. Drag the panel edge or focus it and press an arrow key to resize.
+Open **Notes** in the top bar for today’s writing space. Scroll up for earlier days, or use the calendar to jump to any date. Muted dots mark written days. Purple dots mark bookmarked days. A date heading brings its tasks into view. Drag the panel edge or focus it and press an arrow key to resize.
 
-Markdown renders as you type. The active line reveals its markup. Use the eye for a read-only preview. Select a passage to format, bookmark or create a task in a day or list. The note stays intact. Checkboxes in notes are local to the document.
+Markdown renders as you type. The active line reveals its markup. Bookmark a whole day from its date row. Select a passage to format it or create a task in a day or list. The note stays intact. Checkboxes in notes are local to the document.
 
 - Cmd/Ctrl+F searches the open notebook. Enter and Shift+Enter cycle through matches.
 - Cmd/Ctrl+K searches notes alongside tasks and lists.
@@ -147,6 +147,6 @@ Hosted and stdio clients can use the following tools. Set `MK_TODO_NOTES_MCP=off
 | `get_daily_notes` | `{"date":"2026-12-17"}` | Read one day, defaulting to today. Alternatively pass `from` and/or `to` for an inclusive range. |
 | `search_notes` | `{"query":"research"}` | Find literal, case-insensitive passages with dates and offsets. Optionally limit the date range. |
 | `append_note` | `{"markdown":"Test on Friday","heading":"Review"}` | Append to today or a supplied date. An optional heading names an existing section or creates one. |
-| `edit_daily_notes` | `{"date":"2026-12-17","version":"VERSION_FROM_READ","markdown":"Revised text"}` | Replace the document if the version still matches. Use null only for a blank date. |
+| `edit_daily_notes` | `{"date":"2026-12-17","version":"VERSION_FROM_READ","markdown":"Revised text"}` | Change Markdown, the day’s `bookmarked` flag, or both. Use the latest version, or null for a missing day. |
 
-Use YYYY-MM-DD dates and LF line endings. Each day holds up to 50,000 UTF-16 units and 500 bookmarked passages. Edits preserve unique passages automatically. When changing one, supply all `bookmarks` as `{from,to}` ranges in the revised text, zero-based with an exclusive end. Clearing Markdown and bookmarks removes that day's entry. Ranges and search scan 20 written days per page from newest to oldest. Pass back `before` until absent, including on empty search pages. For truncated matches, read those days directly.
+Use YYYY-MM-DD dates and LF line endings. Each day holds up to 50,000 UTF-16 units. Use `bookmarked: true` or `false` when appending or editing to change the day’s bookmark. Omitted fields are preserved. To remove the entry, set `markdown` to an empty string and `bookmarked` to false. Ranges and search scan 20 saved days per page from newest to oldest. Pass back `before` until absent, including on empty search pages. For truncated matches, read those days directly.

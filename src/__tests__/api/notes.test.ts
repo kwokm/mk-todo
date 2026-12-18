@@ -12,7 +12,7 @@ const existing = {
   ...emptyNote(date),
   markdown: "Before\n## Plans\nShip\n## Later\nRest",
   version: "old",
-  bookmarks: [{ from: 30, to: 34 }],
+  bookmarked: true,
 };
 const put = (input: object) =>
   PUT(
@@ -22,12 +22,12 @@ const put = (input: object) =>
     }),
   );
 beforeEach(() => vi.resetAllMocks());
-it("rejects impossible dates, oversized text, missing versions and invalid ranges", async () => {
+it("rejects impossible dates, oversized text, missing versions and invalid bookmarks", async () => {
   for (const change of [
     { date: "2028-02-30" },
     { markdown: "x".repeat(50001) },
     { version: undefined },
-    { bookmarks: [{ from: 1, to: 55 }] },
+    { bookmarked: "true" },
   ])
     expect((await put({ ...existing, ...change })).status).toBe(400);
   expect(redis.eval).not.toHaveBeenCalled();
@@ -36,14 +36,12 @@ it("returns conflict instead of overwriting a newer edit", async () => {
   vi.mocked(redis.eval).mockResolvedValue(0);
   expect((await put(existing)).status).toBe(409);
 });
-it("preserves the bookmarked passage when appending under a heading", async () => {
+it("preserves the day bookmark when appending under a heading", async () => {
   vi.mocked(redis.hget).mockResolvedValue(existing);
   vi.mocked(redis.eval).mockResolvedValue(1);
   const next = await appendNote(date, "Call Bob", "Plans");
   expect(next.markdown).toContain("Ship\n\nCall Bob\n\n## Later");
-  expect(
-    next.markdown.slice(next.bookmarks[0].from, next.bookmarks[0].to),
-  ).toBe("Rest");
+  expect(next.bookmarked).toBe(true);
 });
 it("retries racing appends on the new version", async () => {
   vi.mocked(redis.hget)
@@ -54,12 +52,14 @@ it("retries racing appends on the new version", async () => {
     existing.markdown + "\n\nNew",
   );
 });
-it("keeps a moved bookmark and refuses ambiguous edits", async () => {
+it("preserves a day bookmark across full rewrites and supports bookmark-only edits", async () => {
   vi.mocked(redis.hget).mockResolvedValue(existing);
   vi.mocked(redis.eval).mockResolvedValue(1);
-  const next = await editNote(date, "old", "Moved Rest");
-  expect(next.bookmarks).toEqual([{ from: 6, to: 10 }]);
-  await expect(editNote(date, "old", "Rest Rest")).rejects.toThrow(/bookmark/i);
+  expect((await editNote(date, "old", "Rewritten")).bookmarked).toBe(true);
+  expect(await editNote(date, "old", undefined, false)).toMatchObject({
+    markdown: existing.markdown,
+    bookmarked: false,
+  });
   await expect(editNote(date, "stale", "Other")).rejects.toThrow(/changed/i);
 });
 it("uses inclusive date bounds and returns the full note for a day", async () => {
@@ -102,10 +102,41 @@ it("ignores example headings inside fenced code when appending", async () => {
   vi.mocked(redis.hget).mockResolvedValue({
     ...existing,
     markdown: sample,
-    bookmarks: [],
+    bookmarked: false,
   });
   vi.mocked(redis.eval).mockResolvedValue(1);
   expect((await appendNote(date, "More", "Plans")).markdown).toBe(
     sample + "\n\nMore",
+  );
+});
+
+it("converts existing passage bookmarks without changing content or version", async () => {
+  const { date, version, markdown } = existing;
+  const legacy = {
+    date,
+    version,
+    markdown,
+    bookmarks: [
+      { from: 1, to: 2 },
+      { from: 4, to: 7 },
+    ],
+  };
+  vi.mocked(redis.hkeys).mockResolvedValue([date]);
+  vi.mocked(redis.hmget).mockResolvedValue({ [date]: legacy });
+  vi.mocked(redis.hget).mockResolvedValue(legacy);
+  vi.mocked(redis.eval).mockResolvedValue(1);
+  expect((await notePage({})).notes).toEqual([existing]);
+  expect(await editNote(date, version, "Edited")).toMatchObject({
+    bookmarked: true,
+  });
+});
+it("persists a bookmarked blank day and clears it when unmarked", async () => {
+  vi.mocked(redis.eval).mockResolvedValue(1);
+  const marked = await (
+    await put({ ...emptyNote(date), bookmarked: true })
+  ).json();
+  expect(marked.version).toBeTruthy();
+  expect(await (await put({ ...marked, bookmarked: false })).json()).toEqual(
+    emptyNote(date),
   );
 });

@@ -40,8 +40,8 @@ it("keeps an unsaved draft across reloads and stops a conflict from autosaving a
   expect(book.snapshot().errors[a.date]).toBe("conflict");
 });
 
-it("keeps the shared text and its bookmarks once when both writers append", async () => {
-  const base = { ...a, version: "first", bookmarks: [{ from: 0, to: 5 }] };
+it("keeps the shared text and its day bookmark when both writers append", async () => {
+  const base = { ...a, version: "first", bookmarked: true };
   const remote = { ...base, version: "next", markdown: "First\n\nAgent" };
   const request = vi
     .fn()
@@ -57,15 +57,12 @@ it("keeps the shared text and its bookmarks once when both writers append", asyn
   book.edit({
     ...base,
     markdown: "First\nDraft",
-    bookmarks: [...base.bookmarks, { from: 6, to: 11 }],
+    bookmarked: false,
   });
   await book.flush();
   await book.resolve(a.date, "both");
   expect(book.snapshot().notes[0]).toMatchObject({
     markdown: "First\n\nAgent\n\nDraft",
-    bookmarks: [
-      { from: 0, to: 5 },
-      { from: 14, to: 19 },
-    ],
+    bookmarked: true,
   });
 });

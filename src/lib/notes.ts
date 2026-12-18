@@ -2,7 +2,7 @@ export type Passage = { from: number; to: number };
 export type DailyNote = {
   date: string;
   markdown: string;
-  bookmarks: Passage[];
+  bookmarked: boolean;
   version: string | null;
 };
 export type NoteHit = Passage & { date: string; excerpt: string };
@@ -10,8 +10,16 @@ export const emptyNote = (date: string): DailyNote => ({
   date,
   markdown: "",
   version: null,
-  bookmarks: [],
+  bookmarked: false,
 });
+// Promote existing passage bookmarks as saved notes and tab drafts are read.
+export function normalizeNote(
+  note: DailyNote | (Omit<DailyNote, "bookmarked"> & { bookmarks: Passage[] }),
+): DailyNote {
+  if ("bookmarked" in note) return note;
+  const { bookmarks, ...rest } = note;
+  return { ...rest, bookmarked: !!bookmarks?.length };
+}
 export const noteLimit = 50000;
 
 export function matches(
