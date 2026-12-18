@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { revealActions } from "./revealActions";
 
 async function clean(request: APIRequestContext, date: string, marker: string) {
   const path = `/api/todos/day/${date}`;
@@ -54,6 +55,7 @@ test("inline shortcuts, priority choices, canonical editing and clearing", async
     await expect.poll(rule).toBe("none");
     const trigger = savedRow.getByRole("button", { name: /Priority and focus/ });
     for (const checked of [false, true]) {
+      if (!checked) await revealActions(savedRow.locator(".task-line"));
       await trigger.click();
       const medium = page.getByRole("button", { name: /Medium/, pressed: checked });
       const updated = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(task.id));
@@ -223,7 +225,7 @@ test("MCP and browser share the same global focus and priority", async ({ page, 
       const priority = row(first.id).getByRole("button", {name:/Priority and focus/});
       await page.mouse.move(0, 0);
       await expect(priority).toHaveCSS("opacity", "0");
-      await line.hover();
+      await revealActions(line);
       await expect(priority).toHaveCSS("opacity", "1");
       await expect(priority).toHaveText("1");
     }

@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { renderMarkdown } from "@/lib/markdown";
 import type { TaskChanges, Todo } from "@/lib/types";
 import { Check, X, Undo2, StickyNote } from "lucide-react";
+import { RowActions } from "./RowActions";
 import { MoveToMenu } from "@/components/MoveToMenu";
 import { FLASH_TODO_EVENT, type FlashTodoDetail } from "@/lib/flash";
 
@@ -66,6 +67,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   function returnToTitle() {
     const value = editTitle(todo);
     caret.current = value.length;
+    setConfirmingDelete(false);
     setEditText(value);
     setEditing(true);
   }
@@ -172,6 +174,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
     const value = editTitle(todo);
     const offset = e.detail ? caretAtPoint(e.currentTarget, displayText, e.clientX, e.clientY) : displayText.length;
     caret.current = value.length - displayText.length + offset;
+    setConfirmingDelete(false);
     setEditText(value);
     setEditing(true);
   }
@@ -224,7 +227,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
         "flex shrink-0 items-center justify-center rounded-sm hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400",
         todo.notes
           ? "rule-control text-[#bbb]"
-          : "size-11 mouse:size-5 text-white/60 mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+          : "size-11 mouse:size-5 text-white/60"
       )}
     >
       <StickyNote className={todo.notes ? "size-[13px]" : "size-3.5"} />
@@ -243,10 +246,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           aria-controls={detailsOpen ? detailsId : undefined}
           aria-expanded={detailsOpen}
           onClick={toggleDetails}
-          className={cn(
-            "flex size-11 mouse:size-5 shrink-0 items-center justify-center rounded-sm text-white/60 hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400",
-            !detailsOpen && "mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-          )}
+          className="flex size-11 mouse:size-5 shrink-0 items-center justify-center rounded-sm text-white/60 hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400"
         >
           <DetailsGlyph className={cn("size-3.5", detailsOpen && "rotate-90")} />
         </button>
@@ -277,7 +277,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       {priorityInRule && addActions}
       {source && <MoveToMenu todoId={todo.id} source={source} />}
       {confirmingDelete ? (
-        <div className="flex shrink-0 items-center overflow-hidden rounded-md ring-1 ring-white/10">
+        <div className="relative flex shrink-0 items-center overflow-hidden rounded-md ring-1 ring-white/10">
           <button
             type="button"
             onClick={(e) => keepTodo(e.detail === 0)}
@@ -305,7 +305,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             refocus.current = e.detail === 0 && document.activeElement === e.currentTarget;
             setConfirmingDelete(true);
           }}
-          className="flex size-11 mouse:size-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400 shrink-0 items-center justify-center rounded-sm text-white/60 transition-colors duration-150 hover:text-red-400 mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+          className="flex size-11 mouse:size-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400 shrink-0 items-center justify-center rounded-sm text-white/60 transition-colors duration-150 hover:text-red-400"
           aria-label="Delete todo"
         >
           <X className="size-3" />
@@ -389,8 +389,9 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           </span>
         )}
 
-        <div
-          className="flex h-11 shrink-0 items-center mouse:h-8 @max-[350px]:pointer-coarse:w-full @max-[350px]:pointer-coarse:justify-end"
+        <RowActions
+          data-confirming={confirmingDelete || undefined}
+          className="h-11 items-center @max-[350px]:pointer-coarse:w-full @max-[350px]:pointer-coarse:justify-end"
           onMouseDownCapture={e => {
             // Keep a title blur from shifting the details button under the pointer.
             if (editing && (detailsToggle.current?.contains(e.target as Node) || noteToggle.current?.contains(e.target as Node))) e.preventDefault();
@@ -406,7 +407,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           }}
         >
           {actions}
-        </div>
+        </RowActions>
       </div>
       {detailsOpen && panel && source && (
         <DetailsPanel

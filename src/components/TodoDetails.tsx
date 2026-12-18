@@ -17,6 +17,7 @@ import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from 
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS as DndCSS } from "@dnd-kit/utilities";
 import { OutlineContext, type Destination } from "@/hooks/useOutline";
+import { RowActions } from "./RowActions";
 import { contain } from "@/components/MenuScrim";
 import { useUpdateDetails, type DetailsOp } from "@/hooks/useUpdateDetails";
 import {
@@ -636,7 +637,7 @@ function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPr
         )}
       />
       {showCount && <LimitCount id={countId} length={text.length} max={CHECKLIST_ITEM_MAX_LENGTH} />}
-      <div className="detail-reveal flex shrink-0 text-white/60 @max-[336px]:pointer-coarse:w-full @max-[336px]:pointer-coarse:justify-end">
+      <RowActions className="text-white/60 @max-[336px]:pointer-coarse:w-full @max-[336px]:pointer-coarse:justify-end">
         <button type="button" disabled={index === 0} aria-label={`Move subtask ${index + 1} up`}
           title="Move up" className={cn(CONTROL, FOCUS_RING, "hover:text-white disabled:opacity-30")}
           onClick={() => move(index - 1)}>
@@ -655,7 +656,7 @@ function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPr
           }}>
           <X className="size-3" />
         </button>
-      </div>
+      </RowActions>
     </li>
   );
 }

@@ -107,7 +107,7 @@ describe("a row's details at rest", () => {
     expect(screen.getByText("Pack for the trip").childElementCount).toBe(0);
     const add = button("Add details");
     expect(add).toHaveAttribute("aria-expanded", "false");
-    expect(classesOf(add)).toContain("mouse:opacity-0");
+    expect(add.closest(".row-actions")).toBeInTheDocument();
     expect(row.textContent).toBe("Pack for the trip");
   });
 
@@ -216,7 +216,7 @@ describe("opening and closing the details", () => {
     expect(field("Add subtask")).toBeInTheDocument();
   });
 
-  it("keeps Add details in sight while it holds an empty panel open, so it can close it", async () => {
+  it("lets Add details close an empty panel", async () => {
     const { user } = renderRow();
     const add = button("Add details");
 

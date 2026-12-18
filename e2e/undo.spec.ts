@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { revealActions } from "./revealActions";
 import { addDays, formatDateKey } from "../src/lib/utils";
 
 const today = formatDateKey(new Date());
@@ -82,6 +83,7 @@ test("Undo after confirming a task deletion works with the keyboard", async ({ p
   try {
     await page.goto("/");
     const row = page.locator(`[data-todo-id="${id}"]`);
+    await revealActions(row.locator(".task-line"));
     await row.getByRole("button", { name: "Delete todo" }).click();
     await row.getByRole("button", { name: "Confirm delete" }).click();
     await expect(row).toHaveCount(0);

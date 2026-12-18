@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { revealActions } from "./revealActions";
 
 test("edit a title, add notes and subtasks, then reopen after a reload", async ({page}, info) => {
   page.setDefaultTimeout(5500);
@@ -17,7 +18,11 @@ test("edit a title, add notes and subtasks, then reopen after a reload", async (
     await row.getByLabel("Edit task").fill("!5 Pack for the trip");
     const title = saved();
     if (info.project.name === "mobile") await button("Add details").tap();
-    else await button("Add details").click();
+    else {
+      await row.getByLabel("Edit task").press("Enter");
+      await revealActions(row.locator(".task-line"));
+      await button("Add details").click();
+    }
     await button("Add note").click();
     await expect(row.getByLabel("Notes", {exact:true})).toBeFocused();
     expect((await (await title).json()).text).toBe("Pack for the trip");
@@ -42,6 +47,7 @@ test("edit a title, add notes and subtasks, then reopen after a reload", async (
     await expect(passport).toBeChecked();
     await expect(button("Move subtask 2 down")).toBeDisabled();
     const reordered = saved();
+    await revealActions(row.locator("[data-subtask]").nth(1));
     await button("Move subtask 2 up").click();
     expect((await (await reordered).json()).checklist[0].text).toBe("Camera");
     await expect(row.getByLabel("Subtask 1", {exact:true})).toHaveValue("Camera");

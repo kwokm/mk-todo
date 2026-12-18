@@ -63,7 +63,6 @@ export function TaskOptions({ todo, change }: { todo: Todo; change: (changes: Ta
           className={cn(
             "flex shrink-0 items-center justify-center rounded-sm text-white/55 hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400",
             todo.priority && !todo.completed ? "rule-control rule-priority" : "size-11 mouse:size-5",
-            !todo.focused && (!todo.priority || todo.completed) && "mouse:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
             todo.focused && "text-purple-300"
           )}
         >

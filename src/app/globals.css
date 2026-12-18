@@ -229,6 +229,77 @@
     height: 14px;
     background: rgb(255 255 255 / 19%);
   }
+  /* Right-edge actions. Only the first 38px from the right can trigger
+     the reveal. Once open, the whole strip keeps it open as the mouse
+     travels left. The title never changes width. */
+  @variant mouse {
+    .row-actions {
+      --surface: #1a1a1a;
+      position: absolute;
+      inset: 0 0 0 auto;
+      height: auto;
+      align-items: flex-start;
+      padding: 6px 4px 0 0;
+      pointer-events: none;
+    }
+    .focused-task .row-actions { --surface: #45205f; }
+    [data-subtask] .row-actions { --surface: #111; }
+    [data-subtask] .row-actions button { margin-top: 0; }
+    .row-actions .task-indicators {
+      width: max-content;
+      pointer-events: auto;
+    }
+    .action-edge {
+      position: absolute;
+      inset: 0 0 auto auto;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      width: 38px;
+      height: 31px;
+      padding-right: 8px;
+      background: linear-gradient(to right, transparent, var(--surface) 18px);
+      color: #aaa;
+      opacity: 0;
+      transition: opacity 130ms;
+    }
+    :where(:is(.task-line, [data-subtask]):hover:not(:has(> input:focus, > textarea:focus))) > .row-actions .action-edge {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .row-actions::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto -32px;
+      height: 31px;
+      background: linear-gradient(to right, transparent, var(--surface) 32px);
+    }
+    .row-actions button:not(.rule-control) { position: relative; }
+    .row-actions button:not(.rule-control), .row-actions::before {
+      opacity: 0;
+      transition: opacity 130ms, color 150ms;
+    }
+
+    /* Keyboard, popover and confirmation states work independently of
+       hover. The controls embedded in the rule never open the toolbar. */
+    .row-actions:is(
+      :hover:not(:has(.task-indicators:hover)),
+      [data-confirming],
+      :has(button:not(.rule-control):is(:focus-visible, [data-state=open]))
+    ) {
+      .action-edge {
+        opacity: 0;
+        width: max(38px, 100% + 8px);
+      }
+      &::before, button:not(.rule-control) { opacity: 1; }
+      button:not(.rule-control) {
+        pointer-events: auto;
+        /* A quick press on the dots shouldn't hit the incoming delete button. */
+        transition: opacity 130ms, color 150ms, pointer-events 0s 130ms allow-discrete;
+      }
+      button:disabled { opacity: .3; }
+    }
+  }
   /* Give touch targets their own space on both sides of the rule. */
   @media (pointer: coarse) {
     .task-line:has(.task-indicators) {
