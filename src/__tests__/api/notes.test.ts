@@ -96,3 +96,16 @@ it("checks the browser host even when Next rewrites the internal hostname", asyn
   expect((await write("http://127.0.0.1:3186")).status).toBe(200);
   expect(redis.eval).toHaveBeenCalledTimes(1);
 });
+
+it("ignores example headings inside fenced code when appending", async () => {
+  const sample = "## Plans\n\n```md\n## Plans\n```";
+  vi.mocked(redis.hget).mockResolvedValue({
+    ...existing,
+    markdown: sample,
+    bookmarks: [],
+  });
+  vi.mocked(redis.eval).mockResolvedValue(1);
+  expect((await appendNote(date, "More", "Plans")).markdown).toBe(
+    sample + "\n\nMore",
+  );
+});

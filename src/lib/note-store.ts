@@ -1,3 +1,4 @@
+import { parser } from "@lezer/markdown";
 import { z } from "zod";
 import { redis } from "./redis";
 import { searchDate } from "./search-date";
@@ -112,8 +113,26 @@ function appendText(markdown: string, text: string, heading?: string) {
       : b;
   if (!heading)
     return { markdown: join(markdown, text), offset: markdown.length };
-  const headings = Array.from(markdown.matchAll(/^(#{1,6})[ \t]+(.+)$/gm));
-  const found = headings.filter((h) => h[2].trim() === heading);
+  const headings: { depth: number; index: number; title: string }[] = [];
+  parser.parse(markdown).iterate({
+    enter(node) {
+      if (
+        !node.name.startsWith("ATXHeading") ||
+        node.node.parent?.name !== "Document"
+      )
+        return;
+      headings.push({
+        depth: Number(node.name.slice(-1)),
+        index: node.from,
+        title: markdown
+          .slice(node.from, node.to)
+          .replace(/^#+\s*/, "")
+          .replace(/\s+#+$/, "")
+          .trim(),
+      });
+    },
+  });
+  const found = headings.filter((h) => h.title === heading);
   if (found.length > 1)
     throw new NoteError("More than one section matches that heading.");
   if (!found.length)
@@ -123,9 +142,8 @@ function appendText(markdown: string, text: string, heading?: string) {
     };
   const start = found[0];
   const end =
-    headings.find(
-      (h) => h.index! > start.index! && h[1].length <= start[1].length,
-    )?.index ?? markdown.length;
+    headings.find((h) => h.index > start.index && h.depth <= start.depth)
+      ?.index ?? markdown.length;
   return {
     markdown:
       join(markdown.slice(0, end), text) +
