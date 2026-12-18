@@ -9,7 +9,7 @@ interface DayColumnProps {
   date: Date;
   todos: Todo[];
   containerId: string;
-  onCreateTodo: (text: string) => Promise<Todo>;
+  onCreateTodo: (text: string, tempId?: string) => Promise<Todo>;
   onUpdateTodo: (id: string, updates: TaskChanges) => void;
   onDeleteTodo: (id: string) => void;
 }

@@ -177,7 +177,10 @@ export function DetailsPanel({ id, todo, source, target, onTitle, onNotes, onSel
   const addRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const outline = useContext(OutlineContext);
-  const edit = (op: DetailsOp) => update.mutate({ source, op });
+  function edit(op: DetailsOp) {
+    const args = { source, op };
+    if (!outline?.queueEdit(todo.id, args)) update.mutate(args);
+  }
 
   return (
     <div

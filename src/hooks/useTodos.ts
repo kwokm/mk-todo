@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { generateId } from "@/lib/utils";
 import { parseTitle } from "@/lib/task-state";
 import type {
   TaskChanges,
@@ -50,8 +51,14 @@ function releaseFocus(client: ReturnType<typeof useQueryClient>, id: string) {
   return changed;
 }
 
+export function optimisticTask(text: string, id = `temp-${generateId()}`): Todo {
+  const now = new Date().toISOString();
+  return { id, ...parseTitle(text), completed: false, createdAt: now, updatedAt: now };
+}
+
 type CreateTodoArgs = {
   text: string;
+  tempId?: string;
   source:
     | { type: "day"; date: string }
     | { type: "list"; tabId: string; listId: string };
@@ -82,7 +89,7 @@ export function useCreateTodo() {
       if (!res.ok) throw new Error("Failed to create todo");
       return res.json();
     },
-    onMutate: async ({ text, source }) => {
+    onMutate: async ({ text, source, tempId: requestedId }) => {
       const queryKey =
         source.type === "day"
           ? ["dayTodos", source.date]
@@ -94,17 +101,9 @@ export function useCreateTodo() {
         DayTodosResponse | ListTodosResponse
       >(queryKey);
 
-      const tempId = `temp-${Date.now()}`;
-      const now = new Date().toISOString();
-      const parsed = parseTitle(text);
-      const released = parsed.focused ? releaseFocus(queryClient, tempId) : [];
-      const optimisticTodo: Todo = {
-        id: tempId,
-        ...parsed,
-        completed: false,
-        createdAt: now,
-        updatedAt: now,
-      };
+      const optimisticTodo = optimisticTask(text, requestedId);
+      const tempId = optimisticTodo.id;
+      const released = optimisticTodo.focused ? releaseFocus(queryClient, tempId) : [];
 
       queryClient.setQueryData<TodosCache>(queryKey, old => old && ({
         ...old,

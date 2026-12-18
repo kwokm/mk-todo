@@ -68,9 +68,9 @@ function ListColumnContainer({
       todos={todos}
       containerId={`list:${list.tabId}:${list.id}`}
       emptyLines={emptyLines}
-      onCreateTodo={(text) =>
+      onCreateTodo={(text, tempId) =>
         createTodo.mutateAsync({
-          text,
+          text, tempId,
           source: { type: "list", tabId: list.tabId, listId: list.id },
         })
       }

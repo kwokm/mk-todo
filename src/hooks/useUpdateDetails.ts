@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient, type MutationOptions } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   addChecklistItem,
@@ -138,10 +138,21 @@ function settle(queryClient: QueryClient, id: string, ledger: Ledger, args: Upda
  * edit that changes nothing while none are saving.
  */
 export function useUpdateDetails(id: string) {
-  const queryClient = useQueryClient();
-  const map = ledgersOf(queryClient);
+  return useMutation(detailsMutation(useQueryClient(), id));
+}
 
-  return useMutation<Todo | null, Error, UpdateDetailsArgs, Ledger | undefined>({
+// Use the same per-task queue for edits made before the POST returns.
+// The editor can close while the task is being created.
+export function editWhileCreating(client: QueryClient, tempId: string, saved: Promise<Todo>, args: UpdateDetailsArgs) {
+  const current = client.getQueryData<TodosCache>(sourceToQueryKey(args.source))?.todos.find(t => t.id === tempId);
+  if (current) showDetails(client, tempId, applyOp(current, args.op));
+  void saved.then(task => client.getMutationCache().build(client, detailsMutation(client, task.id)).execute(args))
+    .catch(() => { /* The create and edit mutations already report failures. */ });
+}
+
+function detailsMutation(queryClient: QueryClient, id: string): MutationOptions<Todo | null, Error, UpdateDetailsArgs, Ledger | undefined> {
+  const map = ledgersOf(queryClient);
+  return {
     scope: { id: `details:${id}` },
     mutationFn: async (args) => {
       const ledger = map.get(id);
@@ -197,5 +208,5 @@ export function useUpdateDetails(id: string) {
       if (map.get(id) === ledger) map.delete(id);
       invalidateTodos(queryClient, sourceToQueryKey(args.source));
     },
-  });
+  };
 }

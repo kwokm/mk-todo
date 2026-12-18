@@ -170,3 +170,30 @@ test("Tab on the next line waits for a newly created parent", async ({page}, inf
     await cleanup();
   }
 });
+
+test("two quick Tabs on a new task reach Add subtask during a slow save", async ({page}, info) => {
+  const date = `2096-08-${info.project.name === "desktop" ? 14 : info.project.name === "mobile" ? 16 : 18}`;
+  const { read, cleanup, prefix } = await notebook(page.request, date);
+  await page.clock.setFixedTime(new Date(`${date}T12:00:00`));
+  try {
+    await page.route(`**/api/todos/day/${date}`, async route => {
+      if (route.request().method() === "POST") await new Promise(resolve => setTimeout(resolve, 450));
+      await route.continue();
+    });
+    await page.goto("/");
+    const column = page.locator(`[data-container-id="day:${date}"]`);
+    await column.locator(".empty-line").first().click();
+    await column.getByLabel("New task").fill("Trip " + prefix);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("Passport");
+    const add = column.getByLabel("Add subtask");
+    await expect(add).toBeFocused();
+    await expect(add).toHaveValue("Passport");
+    await add.press("Enter");
+    await expect.poll(read).toMatchObject([{ checklist: [{ text: "Passport" }] }]);
+    await expect(add).toBeFocused();
+  } finally {
+    await cleanup();
+  }
+});

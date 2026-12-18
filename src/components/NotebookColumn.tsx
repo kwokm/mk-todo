@@ -20,6 +20,7 @@ import { cn, formatDateKey } from "@/lib/utils";
 import { TaskInput } from "./TaskOptions";
 import { displayTodos, parseTitle } from "@/lib/task-state";
 import { SortableTodoItem } from "@/components/SortableTodoItem";
+import { optimisticTask } from "@/hooks/useTodos";
 import { useViewport } from "@/hooks/useViewport";
 import { NEW_TODO_TODAY_EVENT } from "@/lib/new-todo";
 
@@ -31,7 +32,7 @@ interface NotebookColumnProps {
   containerId: string;
   emptyLines?: number;
   notebookClassName?: string;
-  onCreateTodo: (text: string) => Promise<Todo>;
+  onCreateTodo: (text: string, tempId?: string) => Promise<Todo>;
   onUpdateTodo: (id: string, updates: TaskChanges) => void;
   onDeleteTodo: (id: string) => void;
 }
@@ -47,7 +48,11 @@ export function NotebookColumn({
   onDeleteTodo,
 }: NotebookColumnProps) {
   const viewport = useViewport();
-  const todos = displayTodos(manualTodos);
+  // Mount the editor on the very first Tab, before the query cache publishes
+  // the optimistic task. A second keystroke can arrive in that interval.
+  const [opening, setOpening] = useState<Todo | null>(null);
+  const todos = displayTodos(opening && !manualTodos.some(t => t.id === opening.id)
+    ? [...manualTodos, opening] : manualTodos);
   const minLines = viewport === "mobile" ? 20 : 13;
   // Always leave two blank lines under the last todo, even on long days.
   const emptyLines = emptyLinesProp ?? Math.max(minLines - todos.length, 2);
@@ -58,8 +63,8 @@ export function NotebookColumn({
     setActiveLineIndex(todos.length);
   });
   const lastCreated = useRef<{ pending: Promise<Todo>; heading: boolean } | null>(null);
-  function create(text: string) {
-    const pending = onCreateTodo(text);
+  function create(text: string, tempId?: string) {
+    const pending = onCreateTodo(text, tempId);
     lastCreated.current = { pending, heading: text.startsWith("# ") };
     pending.then(
       () => {
@@ -156,14 +161,19 @@ export function NotebookColumn({
     }
     if ((tab || e.key === "Enter") && inputText.trim()) {
       if (!parseTitle(inputText).text) return;
-      const saved = create(inputText.trim());
       setInputText("");
       if ((tab || e.shiftKey) && !inputText.trim().startsWith("# ")) {
         e.preventDefault();
         setActiveLineIndex(null);
-        void saved.then(task => outline.openDetails(task.id, { kind: "note" })).catch(() => {});
+        const draft = optimisticTask(inputText.trim());
+        setOpening(draft);
+        const saved = create(inputText.trim(), draft.id);
+        outline.startNotes(draft.id, saved);
+        const finish = () => setOpening(current => current === draft ? null : current);
+        void saved.then(finish, finish);
         return;
       }
+      create(inputText.trim());
       setActiveLineIndex(activeLine !== null ? activeLine + 1 : null);
     } else if (e.key === "Enter" && !inputText.trim()) {
       setActiveLineIndex(null);
@@ -223,7 +233,7 @@ export function NotebookColumn({
           <SortableContext items={todoIds} strategy={verticalListSortingStrategy}>
             {todos.map((todo) => (
               <SortableTodoItem
-                key={todo.id}
+                key={outline.keys.get(todo.id) ?? todo.id}
                 todo={todo}
                 source={containerId}
                 onUpdate={onUpdateTodo}
