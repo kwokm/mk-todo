@@ -47,21 +47,35 @@ export function MobileTaskToolbar({ field, todo, source, draft, onSave, onDetail
   useLayoutEffect(() => {
     const input = field.current;
     if (!input) return;
-    // iOS resizes and pans the visual viewport independently of the layout
-    // viewport. Keep the dock above the keyboard in either case.
     const viewport = window.visualViewport;
+    let settle: number | undefined;
     function place() {
-      const inset = viewport ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop) : 0;
+      if (!viewport) return;
+      // Safari can shrink innerHeight before offsetTop catches up. Both
+      // describe the same pan, so account for it once, whichever updates first.
+      const bottom = Math.min(window.innerHeight, document.documentElement.clientHeight - viewport.offsetTop);
+      const inset = Math.max(0, bottom - viewport.height);
       document.body.style.setProperty("--task-keyboard", inset + "px");
-      if (document.activeElement === input) input?.scrollIntoView({ block: "nearest" });
+
+      // Move the toolbar immediately. Let the browser finish panning to
+      // the caret before scrolling the notebook any further.
+      window.clearTimeout(settle);
+      settle = window.setTimeout(() => {
+        if (document.activeElement === input) input?.scrollIntoView({ block: "nearest" });
+      }, 180);
     }
     place();
     input.addEventListener("focus", place);
+    window.addEventListener("scroll", place);
+    window.addEventListener("resize", place);
     viewport?.addEventListener("resize", place);
     viewport?.addEventListener("scroll", place);
     return () => {
+      window.clearTimeout(settle);
       document.body.style.removeProperty("--task-keyboard");
       input.removeEventListener("focus", place);
+      window.removeEventListener("scroll", place);
+      window.removeEventListener("resize", place);
       viewport?.removeEventListener("resize", place);
       viewport?.removeEventListener("scroll", place);
     };

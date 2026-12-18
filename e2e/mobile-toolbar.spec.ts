@@ -159,3 +159,60 @@ test("the toolbar follows a panned keyboard and hands a draft to Add subtask", a
     await page.request.delete("/api/todos/" + id, { data: { source: "day:2097-05-06" } });
   }
 });
+
+test("a lower task stays above the toolbar when Safari pans partway up", async ({ page }) => {
+  const date = "2097-05-06";
+  await page.setViewportSize({ width: 390, height: 699 });
+  await page.route(`**/api/todos/day/${date}*`, route => route.fulfill({
+    json: { date, todos: Array.from({ length: 22 }, (_, i) => ({
+      id: String(i), text: `Review film scans for session ${i + 1}`, completed: false,
+    })) },
+  }));
+  await page.goto("/");
+  const column = page.locator(`[data-container-id="day:${date}"]`);
+  const task = column.getByText("Review film scans for session 15", { exact: true });
+  await expect(task).toBeVisible();
+  await column.evaluate(el => { el.scrollTop = 480; });
+  const target = (await task.boundingBox())!;
+  await page.touchscreen.tap(target.x + 80, target.y + target.height / 2);
+  const bar = page.getByRole("toolbar");
+  await expect(column.getByLabel("Edit task")).toBeFocused();
+
+  // iPhone Safari reports a shorter innerHeight as it pans, even though
+  // the layout viewport used for fixed positioning is still 699px tall.
+  // The window can scroll before visualViewport.offsetTop catches up.
+  // A resize alone must not scroll the task list while Safari is centering it.
+  const scroll = await column.evaluate(el => {
+    const before = el.scrollTop;
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, {
+      height: { configurable: true, value: 396 },
+      offsetTop: { configurable: true, value: 0 },
+    });
+    viewport.dispatchEvent(new Event("resize"));
+    return { before, after: el.scrollTop };
+  });
+  expect(scroll.after).toBe(scroll.before);
+  for (const pan of [137, 303, 0]) {
+    await page.evaluate(offset => {
+      Object.defineProperty(window, "innerHeight", { configurable: true, value: 699 - offset });
+      window.dispatchEvent(new Event("scroll"));
+    }, pan);
+    if (pan > 0) {
+      const during = (await bar.boundingBox())!;
+      expect(during.y + during.height - pan).toBeCloseTo(396, 0);
+    }
+    await page.evaluate(offset => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, "offsetTop", { configurable: true, value: offset });
+      viewport.dispatchEvent(new Event("scroll"));
+    }, pan);
+    const dock = (await bar.boundingBox())!;
+    expect(dock.y + dock.height - pan).toBeCloseTo(396, 0);
+  }
+  await expect.poll(async () => {
+    const dock = (await bar.boundingBox())!;
+    const field = (await column.getByLabel("Edit task").boundingBox())!;
+    return field.y + field.height <= dock.y;
+  }).toBe(true);
+});
