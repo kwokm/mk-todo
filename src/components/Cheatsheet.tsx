@@ -72,7 +72,9 @@ function Guide() {
       </Section>
 
       <Section title="Scheduling">
-        <Row keys={["@fri", "@dec16", "@+3"]}>Move to a day</Row>
+        <Row keys={["@tom", "@tomo"]}>Tomorrow</Row>
+        <Row keys={["@yday"]}>Yesterday</Row>
+        <Row keys={["@fri", "@dec19", "@+3"]}>Move to a day</Row>
         <Row keys={["@7pm", "@16:00"]}>Time without an alert</Row>
         <Row keys={["@16", "@1630"]}>4 PM or 4:30 PM</Row>
         <Row keys={["@off"]}>Remove time</Row>

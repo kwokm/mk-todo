@@ -205,3 +205,22 @@ it("rejects reversed and overlong unfinished ranges", async () => {
     expect((await call("list_unfinished",{from:"2026-01-01",to})).isError).toBe(true);
   }
 });
+
+it("uses the same tomorrow and compact date shortcuts in MCP fields and titles", async () => {
+  vi.setSystemTime(new Date(2026, 11, 20, 12));
+  try {
+    const result = await call("add_tasks", {tasks: [
+      {text:"Call @tom"}, {text:"Read", destination:"@TOMO"},
+      {text:"Pack", destination:"tom"}, {text:"Book", destination:"@dec19"},
+      {text:"Send @tomo", destination:"Jan05"}, {text:"Log", destination:"@yday"},
+    ]});
+    expect(result.isError).toBeFalsy();
+    expect(JSON.parse((result.content as {text:string}[])[0].text).tasks).toMatchObject([
+      {text:"Call", destination:"day:2026-12-21"}, {text:"Read", destination:"day:2026-12-21"},
+      {text:"Pack", destination:"day:2026-12-21"}, {text:"Book", destination:"day:2027-12-19"},
+      {text:"Send", destination:"day:2027-01-05"}, {text:"Log", destination:"day:2026-12-19"},
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+});

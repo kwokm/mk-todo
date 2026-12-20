@@ -14,11 +14,13 @@ A personally optimized todo list and productivity engine — built around a note
 
 ### Scheduling
 
-Write `Dinner @fri @7pm` and press Enter or click away. The task becomes **Dinner** on Friday at 7 PM. Reopening shows the clean title. Commands work as separate words anywhere outside Markdown code, links and headings. A new command changes only its own setting.
+Date shortcuts are case-insensitive. Write `Dinner @fri @7pm` and press Enter or click away. The task becomes **Dinner** on Friday at 7 PM. Reopening shows the clean title. Commands work as separate words anywhere outside Markdown code, links and headings. A new command changes only its own setting.
 
 | Type | Result |
 | --- | --- |
-| `@tomorrow`, `@fri`, `@dec16`, `@9/16`, `@2027-01-15`, `@+3` | Send to a day. Relative dates count from today. |
+| `@tomorrow`, `@tom`, `@tomo` | Send to tomorrow. |
+| `@yesterday`, `@yday` | Send to yesterday. |
+| `@fri`, `@dec19`, `@Jan05`, `@9/16`, `@2027-01-15`, `@+3` | Send to a day. Yearless dates use the next occurrence, including today. |
 | `@reading-list` | Send to the uniquely named Reading List. Type `@` to see choices. |
 | `@7PM`, `@7:30am`, `@16:00` | Show a local time in the rule. These reminders do not send alerts. |
 | `@16`, `@1630` | Set 4 PM or 4:30 PM in compact 24-hour time. Morning times also accept `@9` and `@930`. |

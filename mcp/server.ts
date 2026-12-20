@@ -4,12 +4,11 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import * as day from "@/app/api/todos/day/[date]/route";
 import * as list from "@/app/api/todos/list/[tabId]/[listId]/route";
-import { calendarToday, clockTime } from "@/lib/schedule";
+import { calendarToday, clockTime, scheduleDate } from "@/lib/schedule";
 import { noteDate } from "@/lib/note-store";
 import { history, linkedTasks, unfinished } from "./reports";
 import { GET as search } from "@/app/api/search/route";
 import { redis } from "@/lib/redis";
-import { searchDate } from "@/lib/search-date";
 import { FOCUS_KEY, withState, prepareTask, insertTasks, knownDestination, taskChanges, updateTask } from "@/lib/task-store";
 import { priorities } from "@/lib/task-state";
 import type { Tab, Todo, TodoList, TaskChanges } from "@/lib/types";
@@ -18,7 +17,7 @@ import { formatDateKey, generateId } from "@/lib/utils";
 import { isValidId, isValidText } from "@/lib/validation";
 
 const destination = z.string().trim().min(1).optional().describe(
-  "Defaults to today in the time zone returned by list_destinations. Use YYYY-MM-DD, tomorrow, a day:YYYY-MM-DD key, or an exact list:tabId:listId from list_destinations."
+  "Defaults to today in the time zone returned by list_destinations. Use YYYY-MM-DD, day:YYYY-MM-DD, or an exact list:tabId:listId from list_destinations. Date shortcuts accept an optional @, including tomorrow (tom, tomo), yesterday (yday) and dec19 (next occurrence including today)."
 );
 const text = z.string().max(500).refine(isValidText, "Provide nonblank task text.");
 const state = {
@@ -60,7 +59,7 @@ async function listsFor(tabId: string) {
 
 function resolveTarget(today: Date, target = "today") {
   if (target.startsWith("list:")) return target;
-  const date = searchDate(target.replace(/^day:/, ""), today);
+  const date = scheduleDate(target.replace(/^(?:day:|@)/, ""), today);
   return date ? "day:" + formatDateKey(date) : null;
 }
 

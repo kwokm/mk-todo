@@ -100,3 +100,33 @@ test("agent changes refresh an open page and concurrent completion is logged onc
     await cleanup(page.request,marker,[date,tomorrow,later]);
   }
 });
+
+test("date shortcuts save on Enter or blur without picking a suggestion", async ({ page }, info) => {
+  const year = { desktop: "2094", tablet: "2095", mobile: "2096" }[info.project.name]!;
+  const today = year + "-12-15";
+  const marker = crypto.randomUUID().slice(0, 8);
+  const dates = [
+    ["@tom", year + "-12-16"], ["@ToMo", year + "-12-16"],
+    ["@yday", year + "-12-14"], ["@Dec19", year + "-12-19"],
+  ];
+  await page.clock.setFixedTime(new Date(today + "T12:00:00"));
+  try {
+    await page.goto("/");
+    const column = page.locator(`[data-container-id="day:${today}"]`);
+    await column.locator(".empty-line").first().click();
+    const input = page.getByLabel("New task");
+    await input.fill("Plan @");
+    await expect(page.getByRole("option", {name:/Yesterday/})).toBeVisible();
+    for (const [shortcut, date] of dates) {
+      const title = "Plan " + marker;
+      await input.fill(title + " ");
+      await input.pressSequentially(shortcut);
+      const response = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith(today));
+      if (shortcut === "@Dec19") await input.blur();
+      else await input.press("Enter");
+      expect(await (await response).json()).toMatchObject({text:title, destination:"day:" + date});
+    }
+  } finally {
+    await cleanup(page.request, marker, [...new Set([today, ...dates.map(([, date]) => date)])]);
+  }
+});

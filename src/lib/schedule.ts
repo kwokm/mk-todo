@@ -26,13 +26,22 @@ export function listSlug(name: string) {
   return name.trim().toLowerCase().replace(/\s+/g, "-");
 }
 
+// Keep shorthand in scheduling contexts so a search for "Tom" stays a name.
+export function scheduleDate(input: string, today: Date) {
+  const word = input.toLowerCase();
+  if (word === "tom" || word === "tomo") return searchDate("tomorrow", today);
+  if (word === "yday") return searchDate("yesterday", today);
+  const date = word.replace(/^\+(\d+)$/, "in $1 days").replace(/^([a-z]+)(\d{1,2})$/, "$1 $2");
+  return searchDate(date, today);
+}
+
 export function scheduleCommand(token: string, today: Date, lists: ListTarget[]): TaskChanges | null {
   if (!token.startsWith("@")) return null;
   const word = token.slice(1).toLowerCase();
   if (word === "off") return { time: null };
   const time = clockTime(word);
   if (time) return { time };
-  const date = searchDate(word.replace(/^\+(\d+)$/, "in $1 days").replace(/^([a-z]+)(\d{1,2})$/, "$1 $2"), today);
+  const date = scheduleDate(word, today);
   if (date) return { destination: "day:" + formatDateKey(date) };
   const targets = lists.filter(l => listSlug(l.name) === word);
   return targets.length === 1 ? { destination: targets[0].destination } : null;

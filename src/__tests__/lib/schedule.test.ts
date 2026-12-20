@@ -41,3 +41,28 @@ it("places reminders after undated tasks in time order, preserving focus and sec
   const tasks = rows.map((r,i) => ({ ...r, text: String(i) })) as Todo[];
   expect(displayTodos(tasks).map(t => t.text)).toEqual(["4","5","2","3","0","1"]);
 });
+
+it.each(["@tom", "@tomo", "@TOM", "@ToMo", "@tomorrow"])("resolves %s across New Year with time and priority", token => {
+  expect(parseTitle(`Call ${token} Sam @9am !2`, new Date(2026, 11, 31, 23, 59))).toEqual({
+    text: "Call Sam", destination: "day:2027-01-01", time: "09:00", priority: 2,
+  });
+});
+
+it.each([
+  ["@dec19", "2026-12-19"], ["@DECEMBER19", "2026-12-19"],
+  ["@jan5", "2027-01-05"], ["@Jan05", "2027-01-05"],
+])("resolves %s to the next matching date", (token, date) => {
+  expect(parseTitle("Plan " + token, now)).toEqual({text: "Plan", destination: "day:" + date});
+});
+
+it("only consumes complete date shortcuts outside literal text", () => {
+  for (const text of ["Ask Tom", "me@tom", "Call @tommy", "Try @tomor", "Try @feb30", "`@tomo`", "# @tom"]) {
+    expect(parseTitle(text, now)).toEqual({text});
+  }
+});
+
+it.each(["@yday", "@YDay", "@yesterday"])("resolves %s across New Year", token => {
+  expect(parseTitle("Review " + token, new Date(2027, 0, 1, 0, 1))).toEqual({
+    text: "Review", destination: "day:2026-12-31",
+  });
+});

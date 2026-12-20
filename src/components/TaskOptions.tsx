@@ -129,7 +129,7 @@ export function TaskInput({ value, onValueChange, onKeyDown, completed, ref, mul
   const lists = useContext(ListTargets);
   const token = /(?:^|\s)(!|@\S*)$/.exec(value)?.[1] ?? "";
   const suggestions = [
-    ["Today", "@today"], ["Tomorrow", "@tomorrow"], ["In 3 days", "@+3"],
+    ["Today", "@today"], ["Tomorrow", "@tomorrow"], ["Yesterday", "@yday"], ["In 3 days", "@+3"],
     ["Evening", "@7pm"], ["Remove time", "@off"],
     ...lists.map(list => [list.name, "@" + listSlug(list.name)]),
   ];
