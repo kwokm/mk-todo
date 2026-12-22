@@ -150,11 +150,13 @@ For `list_unfinished`, `task_history` and `list_note_tasks`, pass `nextOffset` a
 
 ### Priority and focus
 
-Type `!1` (urgent), `!2` (high), `!3` (medium), `!4` (low), `!5` (lowest) or `!now` (focus) as separate words anywhere in a task. Click the target or priority number for the same choices. Select the checked level again to clear priority. Shortcuts disappear on save. Plain edits preserve priority and focus. Type another level to replace priority or `!0` to clear it. Priorities sort within headings. One focused task rises above its column until released, completed or replaced.
+Type `!1` (urgent), `!2` (high), `!fun` (personal enrichment), `!3` (medium), `!4` (low), `!5` (lowest) or `!now` (focus) as separate words anywhere in a task. Click the target, number or star for the same choices. Select the checked level again to clear priority. Shortcuts disappear on save. Plain edits preserve priority and focus. Type another level to replace priority or `!0` to clear it. Priorities sort within headings. One focused task rises above its column until released, completed or replaced.
+
+Use `!fun` for activities like cooking or learning a song. The [Sunset star](./reference/decisions/task-fun.md) marks these tasks between high and medium priority. For example, `Make fresh pasta !fun !now` also sets focus.
 
 In days and named lists, checked tasks move below open tasks in their section, most recently checked first. Hover to see its saved priority. Reopening restores its priority position and leaves focus off.
 
-Task creation and editing accept `priority` as 1 through 5 or null to clear and `focused` as true or false. Prefer those fields over embedding shortcuts in text. Explicit fields win. Plain title edits preserve both states. Use `completed: false` to reopen. Headings cannot be ranked or focused.
+Task creation and editing accept `priority` as 1 through 5, `"fun"` for personal enrichment, or null to clear and `focused` as true or false. Prefer those fields over embedding shortcuts in text. Explicit fields win. Plain title edits preserve both states. Use `completed: false` to reopen. Headings cannot be ranked or focused.
 
 
 ### Notes and subtasks

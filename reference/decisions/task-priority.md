@@ -20,3 +20,5 @@ The fade makes the priority easy to spot near the number while keeping the left 
 | E · Number tile | Tinted background behind the number only |
 
 All six use the Electric palette. The samples show every level with focus off. To revisit the choice, compare a day with several adjacent tasks at the same priority against one with only a few ranked tasks.
+
+See also [Personal enrichment](./task-fun.md) for the Sunset star and multicolored rule.
