@@ -14,7 +14,7 @@ import {
   Rows3,
   type LucideIcon,
 } from "lucide-react";
-import { PriorityNumber } from "./TaskOptions";
+import { PriorityMark } from "./TaskOptions";
 import { loadNotes } from "@/hooks/notebook";
 import { matches, type Passage } from "@/lib/notes";
 import { searchDate } from "@/lib/search-date";
@@ -334,7 +334,7 @@ function PaletteBody({
                 : "text-white/15"
           )}
         />
-        {item.kind === "todo" && !done && <PriorityNumber priority={item.result.priority} />}
+        {item.kind === "todo" && !done && <PriorityMark priority={item.result.priority} />}
         <span
           className={cn(
             "min-w-0 flex-1 truncate text-sm text-white/90",

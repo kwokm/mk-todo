@@ -40,11 +40,11 @@ it("leaves legacy titles containing shortcuts alone until the title changes", ()
   expect(titleChanges(legacy, legacy.text)).toEqual({});
 });
 
-it("orders all five priorities ahead of unmarked tasks and leaves !6 literal", () => {
-  const rows = ["Plain", "Five !5", "!3 Three", "Four !4", "Two !2", "One !1"]
+it("orders all priorities ahead of unmarked tasks and leaves !6 literal", () => {
+  const rows = ["Plain", "Five !5", "!3 Three", "Make pasta !fun", "Four !4", "Two !2", "One !1"]
     .map(title => task(title, parseTitle(title)));
   expect(displayTodos(rows).map(t => t.text)).toEqual([
-    "One", "Two", "Three", "Four", "Five", "Plain",
+    "One", "Two", "Make pasta", "Three", "Four", "Five", "Plain",
   ]);
   expect(parseTitle("Title !6")).toEqual({text: "Title !6"});
 });
@@ -62,4 +62,16 @@ it("keeps completed tasks below open tasks in their own section, newest check fi
   expect(rows.map(t => t.id)).toEqual(["Old", "Open", "Legacy", "Recent", "Urgent", "# Home", "Done", "Later"]);
   rows[0].completed = false;
   expect(order().slice(0, 3)).toEqual(["Old", "Urgent", "Open"]);
+});
+
+it("treats !fun as a replaceable priority independent of focus", () => {
+  const parsed = parseTitle("!2 Make !FUN pasta !now");
+  expect(parsed).toEqual({ text: "Make pasta", priority: "fun", focused: true });
+  const row = task(parsed.text, parsed);
+  expect(titleChanges(row, "Make ravioli")).toEqual({ text: "Make ravioli" });
+  expect(titleChanges(row, "Make pasta !fun !4")).toEqual({ priority: 4 });
+  expect(titleChanges(row, "Make pasta !0")).toEqual({ priority: null });
+  for (const text of ["# Ideas !fun", "So!fun", "Try !funny", "`!fun`", "[try !fun](url)", "![try !fun here](url)"]) {
+    expect(parseTitle(text)).toEqual({ text });
+  }
 });

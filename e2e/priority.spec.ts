@@ -306,3 +306,53 @@ test("named list checks move below open tasks in both the browser and MCP", asyn
     }
   }
 });
+
+test("Sunset ranks between 2 and 3 and survives edits and reopening", async ({page, baseURL}, info) => {
+  const call = localMcp(page.request, baseURL);
+  const date = {desktop:"2094-06-09", tablet:"2094-07-09", mobile:"2094-08-09"}[info.project.name]!;
+  const marker = crypto.randomUUID().slice(0, 8);
+  await page.clock.setFixedTime(new Date(date + "T12:00:00"));
+  const column = page.locator(`[data-container-id="day:${date}"]`);
+  const tasks = column.locator("[data-todo-id]").filter({hasText:marker});
+  try {
+    await call("add_tasks", {tasks:[
+      {text:"Order ink " + marker, destination:date, priority:3},
+      {text:"Send draft " + marker, destination:date, priority:2},
+    ]});
+    await page.goto("/");
+    await column.locator(".empty-line").first().click();
+    const input = page.getByLabel("New task");
+    const text = "Make fresh pasta " + marker;
+    await input.fill(text + " !");
+    const option = page.getByRole("option", {name:/Personal enrichment/});
+    if (info.project.name === "mobile") await option.tap();
+    else await option.click();
+    await expect(input).toHaveValue(text + " !fun ");
+    const created = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith(date));
+    await input.press("Enter");
+    const saved = await (await created).json();
+    expect(saved).toMatchObject({text,priority:"fun"});
+    await input.press("Escape");
+    const row = column.locator(`[data-todo-id="${saved.id}"]`);
+    await expect(tasks.nth(1)).toHaveAttribute("data-todo-id",saved.id);
+    const star = row.getByRole("button", {name:/personal enrichment/i});
+    await expect(star.locator("svg")).toBeVisible();
+    const rule = await row.locator(".task-line").evaluate(el => getComputedStyle(el,"::after").backgroundImage);
+    expect(rule).toContain("203, 130, 255");
+    expect(rule).toContain("255, 206, 96");
+    await star.click();
+    await expect(page.getByRole("button", {name:/Personal enrichment/, pressed:true})).toBeVisible();
+    await page.keyboard.press("Escape");
+    const {todos} = await call("list_tasks", {destination:date});
+    expect(todos.filter((t:{text:string}) => t.text.includes(marker)).map((t:{priority:unknown}) => t.priority)).toEqual([2,"fun",3]);
+    for (const patch of [{text:"Cook " + marker},{completed:true},{completed:false}]) {
+      expect(await call("edit_task", {id:saved.id,...patch})).toMatchObject({...patch,priority:"fun"});
+    }
+    await page.reload();
+    await expect(star).toBeVisible();
+    expect(await call("edit_task", {id:saved.id,priority:2})).toMatchObject({priority:2});
+    expect(await call("edit_task", {id:saved.id,priority:"fun"})).toMatchObject({priority:"fun"});
+  } finally {
+    await clean(page.request,date,marker);
+  }
+});

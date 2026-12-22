@@ -227,7 +227,7 @@ export async function updateTask(id: string, changes: TaskChanges, options: Upda
     local row = {focused=active, destination=destination}
     for i=1,#fields,2 do row[fields[i]]=fields[i+1] end
     row.completed = done
-    row.priority = tonumber(row.priority)
+    if row.priority ~= "fun" then row.priority = tonumber(row.priority) end
     return cjson.encode(row)
     `,
     [`todo:${id}`, FOCUS_KEY, ...(source ? [source] : [])],

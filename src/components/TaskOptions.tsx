@@ -13,13 +13,34 @@ import { cn } from "@/lib/utils";
 export const priorityColors: Record<Priority, string> = {
   1: "#00fff0",
   2: "#56fa70",
+  fun: "#ffce60",
   3: "#24acff",
   4: "#ff76c2",
   5: "#acb2bd",
 };
 
-export function PriorityNumber({ priority }: { priority?: Priority | null }) {
+export function SunsetStar() {
+  const gradient = useId();
+  return (
+    <svg aria-hidden="true" className="inline-block shrink-0 align-middle" width="15" height="15" viewBox="0 0 20 20">
+      <defs>
+        <linearGradient id={gradient} x1="0%" y1="12%" x2="100%" y2="88%">
+          <stop stopColor="#cb82ff" />
+          <stop offset="33.33%" stopColor="#ff639a" />
+          <stop offset="66.67%" stopColor="#ff9161" />
+          <stop offset="100%" stopColor="#ffce60" />
+        </linearGradient>
+      </defs>
+      <path fill={`url(#${gradient})`} d="M10 0C11.6 6.65 13.35 8.4 20 10C13.35 11.6 11.6 13.35 10 20C8.4 13.35 6.65 11.6 0 10C6.65 8.4 8.4 6.65 10 0Z" />
+    </svg>
+  );
+}
+
+export function PriorityMark({ priority }: { priority?: Priority | null }) {
   if (!priority) return null;
+  if (priority === "fun") {
+    return <span><span className="sr-only">Personal enrichment</span><SunsetStar /></span>;
+  }
   return (
     <span className="text-xs font-semibold tabular-nums" style={{ color: priorityColors[priority] }}>
       <span className="sr-only">Priority </span>{priority}
@@ -29,14 +50,15 @@ export function PriorityNumber({ priority }: { priority?: Priority | null }) {
 
 const focus = { label: "Focus now", shortcut: "!now", level: null };
 const choices = [focus, ...priorities];
-const panel = "w-52 max-w-[calc(100vw-1rem)] overflow-y-auto max-h-[var(--radix-popover-content-available-height)] border-white/15 bg-[#101010] p-1 text-white";
+const panel = "w-64 max-w-[calc(100vw-1rem)] overflow-y-auto max-h-[var(--radix-popover-content-available-height)] border-white/15 bg-[#101010] p-1 text-white";
 const option = "flex min-h-11 w-full items-center gap-3 rounded-sm px-3 text-sm hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400";
 
 function Choice({ label, shortcut, level }: typeof choices[number]) {
   return (
     <>
       <span className="flex-1 text-left">{label}</span>
-      <span className={cn("text-xs", !level && "text-purple-300")} style={level ? { color: priorityColors[level] } : undefined}>
+      <span className={cn("inline-flex items-center gap-1 text-xs", !level && "text-purple-300")} style={level ? { color: priorityColors[level] } : undefined}>
+        {level === "fun" && <SunsetStar />}
         {shortcut}
       </span>
     </>
@@ -45,6 +67,7 @@ function Choice({ label, shortcut, level }: typeof choices[number]) {
 
 export function TaskOptions({ todo, change, toolbar }: { toolbar?: boolean; todo: Todo; change: (changes: TaskChanges) => void }) {
   const [open, setOpen] = useState(false);
+  const priorityName = todo.priority === "fun" ? "personal enrichment" : `priority ${todo.priority}`;
   const trigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   function choose(changes: TaskChanges) {
@@ -59,7 +82,7 @@ export function TaskOptions({ todo, change, toolbar }: { toolbar?: boolean; todo
           type="button"
           ref={trigger}
           disabled={todo.id.startsWith("temp-")}
-          aria-label={`Priority and focus${todo.priority ? `, priority ${todo.priority}` : ""}${todo.focused ? ", focused" : ""}`}
+          aria-label={`Priority and focus${todo.priority ? `, ${priorityName}` : ""}${todo.focused ? ", focused" : ""}`}
           title="Priority and focus"
           onKeyDown={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
@@ -70,7 +93,9 @@ export function TaskOptions({ todo, change, toolbar }: { toolbar?: boolean; todo
           )}
         >
           {!toolbar && todo.priority
-            ? <span className={cn("font-semibold tabular-nums text-[var(--priority-color)]", todo.completed && "hidden mouse:inline")}>{todo.priority}</span>
+            ? <span className={cn("inline-flex items-center font-semibold tabular-nums text-[var(--priority-color)]", todo.completed && "hidden mouse:inline-flex")}>
+                {todo.priority === "fun" ? <SunsetStar /> : todo.priority}
+              </span>
             : null}
           {(toolbar || !todo.priority || todo.completed) && <Target className={cn("size-3.5", toolbar ? "size-4" : todo.priority && "mouse:hidden")} />}
         </button>

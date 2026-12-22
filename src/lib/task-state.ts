@@ -4,10 +4,16 @@ import type { Priority, TaskChanges, Todo } from "./types";
 export const priorities = [
   { level: 1, label: "Urgent", shortcut: "!1" },
   { level: 2, label: "High", shortcut: "!2" },
+  { level: "fun", label: "Personal enrichment", shortcut: "!fun" },
   { level: 3, label: "Medium", shortcut: "!3" },
   { level: 4, label: "Low", shortcut: "!4" },
   { level: 5, label: "Lowest", shortcut: "!5" },
 ] as const;
+
+const ranks = new Map<Priority, number>(priorities.map(({level}, index) => [level, index]));
+function rank(priority: Todo["priority"]) {
+  return priority == null ? priorities.length : ranks.get(priority) ?? priorities.length;
+}
 
 // Standalone markers only. Skip inline code and Markdown links entirely.
 export function parseTitle(value: string, today = new Date(), lists: ListTarget[] = []): TaskChanges & { text: string } {
@@ -15,12 +21,19 @@ export function parseTitle(value: string, today = new Date(), lists: ListTarget[
   if (title.startsWith("# ")) return { text: title };
   const changes: TaskChanges = {};
   const text = title.replace(
-    /`[^`]*`|\[[^\]]*\]\([^)]*\)|(?:^|\s)(!(?:now|[0-5])|@\S+)(?=\s|$)/gi,
+    /`[^`]*`|\[[^\]]*\]\([^)]*\)|(?:^|\s)(!\w+|@\S+)(?=\s|$)/g,
     (match, marker?: string) => {
       if (!marker) return match;
-      if (marker.toLowerCase() === "!now") changes.focused = true;
-      else if (marker.startsWith("!")) changes.priority = marker === "!0" ? null : Number(marker[1]) as Priority;
-      else {
+      if (marker.startsWith("!")) {
+        const shortcut = marker.toLowerCase();
+        if (shortcut === "!now") changes.focused = true;
+        else if (shortcut === "!0") changes.priority = null;
+        else {
+          const priority = priorities.find(p => p.shortcut === shortcut);
+          if (!priority) return match;
+          changes.priority = priority.level;
+        }
+      } else {
         const command = scheduleCommand(marker, today, lists);
         if (!command) return match;
         Object.assign(changes, command);
@@ -56,7 +69,7 @@ export function displayTodos<T extends Todo>(todos: T[]): T[] {
         if (!a.time || !b.time) return a.time ? 1 : -1;
         if (a.time !== b.time) return a.time.localeCompare(b.time);
       }
-      return (a.priority ?? 6) - (b.priority ?? 6);
+      return rank(a.priority) - rank(b.priority);
     });
     result.push(...section);
     section.length = 0;

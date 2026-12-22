@@ -195,6 +195,11 @@
       color-mix(in srgb, var(--priority-color) 55%, transparent)
     );
   }
+  [data-priority="fun"] > .task-line::after {
+    background-image: linear-gradient(
+      to right, transparent 5%, #cb82ff99 22%, #ff639a99 48%, #ff916199 74%, #ffce60be
+    );
+  }
   /* The marks straddle the title rule, independent of the action toolbar.
      Match the notebook behind the gap, even over a focused title. */
   .task-indicators {

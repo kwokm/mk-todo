@@ -5,7 +5,7 @@ import { ChevronRight, CircleHelp, GripVertical, StickyNote, X } from "lucide-re
 import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { priorities } from "@/lib/task-state";
-import { priorityColors } from "./TaskOptions";
+import { priorityColors, SunsetStar } from "./TaskOptions";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -57,7 +57,10 @@ function Guide() {
         {priorities.map(({ level, label, shortcut }) => (
           <div className="flex min-h-8 items-center justify-between" key={level}>
             {label}
-            <span style={{ color: priorityColors[level] }}>{shortcut}</span>
+            <span className="inline-flex items-center gap-1" style={{ color: priorityColors[level] }}>
+              {level === "fun" && <SunsetStar />}
+              {shortcut}
+            </span>
           </div>
         ))}
       </Section>

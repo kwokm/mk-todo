@@ -102,7 +102,8 @@ it("discovers the active task and available options without a destination", asyn
   const data = JSON.parse((result.content as {text:string}[])[0].text);
   expect(data.currentFocus).toMatchObject({id:"active", focused:true, priority:3});
   expect(data.taskOptions).not.toHaveProperty("repeat");
-  expect(data.taskOptions.priorities.map((p: {level:number}) => p.level)).toEqual([1,2,3,4,5]);
+  expect(data.taskOptions.priorities.map((p: {level:number | string}) => p.level)).toEqual([1,2,"fun",3,4,5]);
+  expect(data.taskOptions.priorities[2]).toMatchObject({label:"Personal enrichment",shortcut:"!fun"});
 });
 
 it("creates and edits details without dropping numeric notes or subtask IDs", async () => {
@@ -223,4 +224,18 @@ it("uses the same tomorrow and compact date shortcuts in MCP fields and titles",
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("accepts fun as a structured priority on MCP creates, batches and edits", async () => {
+  const added = await call("add_task", {text:"Cook !2", priority:"fun", focused:true});
+  expect(added.isError).toBeFalsy();
+  expect(JSON.parse((added.content as {text:string}[])[0].text)).toMatchObject({text:"Cook", priority:"fun", focused:true});
+  const batch = await call("add_tasks", {tasks:[{text:"Paint !fun"},{text:"Read",priority:"fun"}]});
+  expect(JSON.parse((batch.content as {text:string}[])[0].text).tasks).toMatchObject([
+    {text:"Paint",priority:"fun"}, {text:"Read",priority:"fun"},
+  ]);
+  vi.mocked(redis.eval).mockResolvedValueOnce({id:"a", text:"Cook", priority:"fun"});
+  expect((await call("edit_task", {id:"a", priority:"fun"})).isError).toBeFalsy();
+  expect(JSON.parse(String(vi.mocked(redis.eval).mock.calls.at(-1)![2]![1]))).toEqual({priority:"fun"});
+  expect((await call("edit_task", {id:"a", priority:2.5})).isError).toBe(true);
 });

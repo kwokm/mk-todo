@@ -201,6 +201,7 @@ describe("priority and focus", () => {
     await userEvent.click(screen.getByText("Buy groceries"));
     await userEvent.keyboard("{End} !");
     expect(await screen.findByText("High")).toBeVisible();
+    expect(screen.getByRole("option", {name:/Personal enrichment.*!fun/})).toBeVisible();
     expect(screen.getByText("!now")).toBeVisible();
   });
 });
@@ -242,4 +243,14 @@ it("keeps time in the rule, with a clean title", async () => {
   await user.click(screen.getByText(baseTodo.text));
   await user.keyboard("{End} @16:00{Enter}");
   expect(onUpdate).toHaveBeenLastCalledWith("t1",{time:"16:00"});
+});
+
+it("shows the Sunset star and allows clearing personal enrichment independently", async () => {
+  const onUpdate = vi.fn();
+  const {container} = render(<TodoItem todo={{...baseTodo, priority:"fun", focused:true}} onUpdate={onUpdate} onDelete={vi.fn()} />);
+  const trigger = screen.getByRole("button", {name:/Priority and focus, personal enrichment, focused/i});
+  expect(container.querySelector('[data-priority="fun"] .rule-priority svg')).toBeVisible();
+  await userEvent.click(trigger);
+  await userEvent.click(screen.getByRole("button", {name:/Personal enrichment/, pressed:true}));
+  expect(onUpdate).toHaveBeenCalledWith("t1", {priority:null});
 });

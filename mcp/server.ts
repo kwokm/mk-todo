@@ -32,8 +32,8 @@ const state = {
     done: z.boolean().optional(),
   }).strict()).max(CHECKLIST_MAX_ITEMS).optional()
     .describe("Replaces all subtasks in order. Read first and keep existing IDs and done values. Omit id for new items. [] clears all. Omit checklist to preserve."),
-  priority: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).nullable().optional()
-    .describe("1 urgent, 2 high, 3 medium, 4 low, 5 lowest. Use null to clear. Omit to preserve."),
+  priority: z.union([z.literal(1), z.literal(2), z.literal("fun"), z.literal(3), z.literal(4), z.literal(5)]).nullable().optional()
+    .describe("In order: 1 urgent, 2 high, fun for personal enrichment (!fun), 3 medium, 4 low, 5 lowest. Use null to clear. Omit to preserve."),
   focused: z.boolean().optional()
     .describe("True moves this unfinished task to the top and replaces global focus. False releases this task. Omit to preserve."),
 };

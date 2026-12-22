@@ -13,7 +13,7 @@ import {
   useRolloverCandidates,
   useSweepRollover,
 } from "@/hooks/useTodos";
-import { PriorityNumber } from "./TaskOptions";
+import { PriorityMark } from "./TaskOptions";
 import { renderMarkdown } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
 
@@ -291,7 +291,7 @@ export function RolloverPill({ todayKey }: { todayKey: string }) {
                           done && "text-muted-foreground line-through"
                         )}
                       >
-                        {todo.priority && <><PriorityNumber priority={todo.priority} />{" "}</>}
+                        {!done && todo.priority && <><PriorityMark priority={todo.priority} />{" "}</>}
                         {renderMarkdown(todo.text)}
                       </span>
                       {!done && (
