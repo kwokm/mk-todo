@@ -13,10 +13,11 @@ describe("TopBar", () => {
     onSearch: vi.fn(),
   };
 
-  it("renders the MK-TODO branding", () => {
+  it("keeps the Afterglow asterisk decorative alongside the MK-TODO text", () => {
     render(<TopBar {...defaultProps} />);
-    expect(screen.getByText("MK-")).toBeInTheDocument();
-    expect(screen.getByText("TODO")).toBeInTheDocument();
+    const wordmark = screen.getByText("MK-").parentElement!;
+    expect(wordmark).toHaveTextContent(/^MK-TODO$/);
+    expect(wordmark.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("calls onToday when TODAY button is clicked", async () => {

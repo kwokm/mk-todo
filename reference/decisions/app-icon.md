@@ -15,7 +15,7 @@ The selected design centers MK at 70% of the tile width. The asterisk spans 22% 
 
 ## Production assets
 
-The [master SVG](../../src/app/icon.svg) defines the artwork. The app keeps its existing header wordmark.
+The [master SVG](../../src/app/icon.svg) defines the artwork. The [header wordmark](../../src/components/TopBar.tsx) pairs purple MK- and white TODO with the same six folded arms and a small warm glow. The superscript is decorative so screen readers read only MK-TODO.
 
 | Surface | Artwork |
 | --- | --- |

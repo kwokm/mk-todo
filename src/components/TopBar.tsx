@@ -19,6 +19,29 @@ import {
 
 const iconButton = "text-white/50 hover:text-white size-11";
 
+// The six folded arms from src/app/icon.svg, clockwise from the top.
+const afterglow = ["#d087ff", "#ff739e", "#ff9966", "#ffcf64", "#ff8163", "#ff579d"];
+
+function AfterglowAsterisk() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="17 17 94 94"
+      width="11"
+      height="11"
+      className="ml-0.5 inline-block align-top drop-shadow-[0_0_4px_#ff764f80]"
+    >
+      {afterglow.map((color, index) => (
+        <g key={color} transform={`rotate(${index * 60} 64 64)`}>
+          <path d="M64 64L52 57L52 21Q52 17 56 17H72Q76 17 76 21V57Z" fill={color} />
+          <path d="M64 64L52 57V21Q52 17 56 17H72Q76 17 76 21Z" fill="#ffffff20" />
+          <path d="M64 64L76 21V57Z" fill="#44002821" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 interface TopBarProps {
   selectedDate: Date;
   visibleDays: VisibleDays;
@@ -115,7 +138,7 @@ export function TopBar({
       <span className="hidden whitespace-nowrap text-sm font-bold uppercase tracking-wider min-[460px]:inline">
         <span className="text-[#9333ea]">MK-</span>
         <span className="text-white">TODO</span>
-        <span className="text-red-500">*</span>
+        <AfterglowAsterisk />
       </span>
 
       <div className="flex items-center gap-0.5 justify-self-end md:max-lg:-mr-2.5 max-lg:gap-0">
