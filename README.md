@@ -2,6 +2,8 @@
 
 A personally optimized todo list and productivity engine — built around a notebook-style UI with a multi-day calendar view and tabbed lists.
 
+[App icon design and interactive prototypes](./reference/decisions/app-icon.md)
+
 ## Features
 
 ### Calendar View
