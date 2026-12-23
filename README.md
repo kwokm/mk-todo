@@ -132,14 +132,14 @@ Install the app's development dependencies with `bun install --frozen-lockfile -
 
 | Tool | Example arguments | Behavior |
 | --- | --- | --- |
-| `list_destinations` | `{}` | Returns local today, tabs, list keys, task options and currentFocus. |
+| `list_destinations` | `{}` | Returns local today, tabs, list keys, task options, `currentFocus` and `currentNext`. |
 | `list_tasks` | `{"destination":"tomorrow"}` | Reads the day or list in display order. |
 | `search_tasks` | `{"query":"dentist"}` | Finds up to 20 matches across days and lists. Use at least two characters. |
 | `add_task` | `{"text":"Book dentist","destination":"2027-01-19","priority":2}` | Appends a task and returns its ID. |
 | `edit_task` | `{"id":"TASK_ID","focused":true}` | Changes only supplied fields. |
 | `move_task` | `{"id":"TASK_ID","from":"today","destination":"tomorrow","time":"16:00"}` | Move and optionally retime. A stale source fails. |
 | `edit_subtask` | `{"id":"TASK_ID","subtaskId":"ITEM_ID","done":true}` | Change one item's text or completion without replacing its siblings. |
-| `add_tasks` | `{"tasks":[{"text":"Pack","destination":"today"},{"text":"Depart","destination":"tomorrow","time":"07:30"}]}` | Validate and insert 1–25 tasks together in order. Only one can request focus. |
+| `add_tasks` | `{"tasks":[{"text":"Pack","destination":"today"},{"text":"Depart","destination":"tomorrow","time":"07:30"}]}` | Validate and insert 1–25 tasks together in order. At most one task can be focused and one other can be next. |
 | `list_unfinished` | `{"from":"2027-01-01","to":"2027-01-07"}` | Unfinished tasks across 1–93 inclusive calendar days. |
 | `task_history` | `{"from":"2027-01-01","to":"2027-01-07","action":"completed"}` | Activity in the local date range. Optionally filter by task ID or action. |
 
@@ -152,13 +152,17 @@ For `list_unfinished`, `task_history` and `list_note_tasks`, pass `nextOffset` a
 
 ### Priority and focus
 
-Type `!1` (urgent), `!2` (high), `!fun` (personal enrichment), `!3` (medium), `!4` (low), `!5` (lowest) or `!now` (focus) as separate words anywhere in a task. Click the target, number or star for the same choices. Select the checked level again to clear priority. Shortcuts disappear on save. Plain edits preserve priority and focus. Type another level to replace priority or `!0` to clear it. Priorities sort within headings. One focused task rises above its column until released, completed or replaced.
+Type `!1` (urgent), `!2` (high), `!fun` (personal enrichment), `!3` (medium), `!4` (low), `!5` (lowest), `!now` (focus) or `!next` (up next) as separate words anywhere in a task. Click the target, number or star for the same choices. Select the checked level again to clear priority. Shortcuts disappear on save. Plain edits preserve priority, focus and next. Type another level to replace priority or `!0` to clear it. Priorities sort within headings. One focused task rises above its column until released, completed or replaced.
+
+Type `Send proofs !next` or choose **Up next** to pin a task in [Coral](./reference/decisions/task-next.md). It appears directly below `!now` in the same day or list, or first in its own column. Choosing another next task anywhere releases the old one. Choose **Clear next** to remove the pin. Pins keep the existing priority and time.
+
+Finishing `!now` leaves `!next` in Coral. Use `!now` on that task to promote it. A task can hold one pin. If you type both shortcuts, the last wins. Completing a pinned task clears its pin and reopening leaves it unpinned.
 
 Use `!fun` for activities like cooking or learning a song. The [Sunset star](./reference/decisions/task-fun.md) marks these tasks between high and medium priority. For example, `Make fresh pasta !fun !now` also sets focus.
 
 In days and named lists, checked tasks move below open tasks in their section, most recently checked first. Hover to see its saved priority. Reopening restores its priority position and leaves focus off.
 
-Task creation and editing accept `priority` as 1 through 5, `"fun"` for personal enrichment, or null to clear and `focused` as true or false. Prefer those fields over embedding shortcuts in text. Explicit fields win. Plain title edits preserve both states. Use `completed: false` to reopen. Headings cannot be ranked or focused.
+Task creation and editing accept `priority` as 1 through 5, `"fun"` for personal enrichment, or null to clear and `focused` or `next` as true or false. For example, `edit_task` with `{"id":"TASK_ID","next":true}` sets Up next. Use `next:false` to clear it. Setting both pins true in one request is invalid. Prefer those fields over embedding shortcuts in text. Explicit fields win. Plain title edits preserve priority and both pins. Use `completed: false` to reopen. Headings cannot be ranked or pinned.
 
 
 ### Notes and subtasks
