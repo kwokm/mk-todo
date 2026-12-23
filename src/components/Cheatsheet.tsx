@@ -43,7 +43,10 @@ function Guide() {
         <Row keys={["Tab"]}>Title → notes → Add subtask</Row>
         <Row keys={["Shift", "Tab"]}>Go back one field</Row>
         <Row keys={["Enter"]}>Insert the next subtask</Row>
-        <Row keys={[apple ? "⌥" : "Alt", "↑ / ↓"]}>Reorder or drag <GripVertical aria-label="the grip" className="inline size-4" /></Row>
+        <Row keys={[apple ? "⌥" : "Alt", "↑ / ↓"]}>
+          <span className="md:hidden">Hold and drag to reorder</span>
+          <span className="hidden md:inline">Reorder or drag <GripVertical aria-label="the grip" className="inline size-4" /></span>
+        </Row>
         <Row keys={["Esc"]}>Cancel the edit and close details</Row>
         <Row keys={[mod, "Enter"]}>Save a note</Row>
       </Section>

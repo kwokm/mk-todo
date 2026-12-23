@@ -46,9 +46,14 @@ test("edit a title, add notes and subtasks, then reopen after a reload", async (
     await expect(row.locator("strong")).toHaveText("Gate 4");
     await expect(passport).toBeChecked();
     if (info.project.name === "mobile") {
+      await expect(button(/Drag subtask/)).toHaveCount(0);
       await expect(button("Move subtask 2 up")).toBeHidden();
       await row.getByLabel("Subtask 2", {exact:true}).tap();
-    } else await revealActions(row.locator("[data-subtask]").nth(1));
+      await expect(row.getByLabel("Subtask 2", {exact:true})).toBeFocused();
+    } else {
+      await revealActions(row.locator("[data-subtask]").nth(1));
+      await expect(button("Drag subtask 2")).toBeVisible();
+    }
     await expect(button("Move subtask 2 down")).toBeDisabled();
     const reordered = saved();
     if (info.project.name === "mobile") await button("Move subtask 2 up").tap();
@@ -59,4 +64,55 @@ test("edit a title, add notes and subtasks, then reopen after a reload", async (
   } finally {
     expect((await page.request.delete(path, {data:{source:`day:${day}`}})).ok()).toBe(true);
   }
+});
+
+test.describe("mobile subtask gestures", () => {
+  // Chromium exposes native touch sequences, including the pause before a drag.
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("hold to reorder, swipe to scroll", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "Use Chromium with phone touch emulation");
+    const day = "2095-06-10";
+    await page.clock.setFixedTime(new Date(`${day}T12:00:00`));
+    const checklist = ["Passport", "Camera", "Tickets"].map(text => ({ id: text, text, done: false }));
+    const res = await page.request.post(`/api/todos/day/${day}`, { data: { text: "Pack", checklist } });
+    expect(res.ok()).toBe(true);
+    const { id } = await res.json();
+    const path = `/api/todos/${id}`;
+    const row = page.locator(`[data-todo-id="${id}"]`);
+    const field = (n: number) => row.getByLabel(`Subtask ${n}`, { exact: true });
+    try {
+      const session = await page.context().newCDPSession(page);
+      const swipe = async (hold: boolean) => {
+        const box = (await field(3).boundingBox())!;
+        const x = box.x + 24;
+        const y = box.y + box.height / 2;
+        await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        if (hold) await expect(row.locator("[data-subtask]").nth(2)).toHaveCSS("z-index", "10");
+        for (let step = 1; step <= 8; step++) {
+          await session.send("Input.dispatchTouchEvent", {
+            type: "touchMove", touchPoints: [{ x, y: y - step * box.height / 4 }],
+          });
+        }
+        await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      await page.goto("/");
+      await row.getByRole("button", { name: /^Details:/ }).tap();
+      await expect(field(3)).toHaveValue("Tickets");
+      const [saved] = await Promise.all([
+        page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(path)),
+        swipe(true),
+      ]);
+      expect((await saved.json()).checklist).toEqual([checklist[2], checklist[0], checklist[1]]);
+      await expect(field(1)).not.toBeFocused();
+      await page.reload();
+      await row.getByRole("button", { name: /^Details:/ }).tap();
+      await expect(field(1)).toHaveValue("Tickets");
+      const before = (await field(3).boundingBox())!;
+      await swipe(false);
+      await expect.poll(async () => (await field(3).boundingBox())!.y).toBeLessThan(before.y - 20);
+      await expect(field(1)).toHaveValue("Tickets");
+    } finally {
+      expect((await page.request.delete(path, { data: { source: `day:${day}` } })).ok()).toBe(true);
+    }
+  });
 });

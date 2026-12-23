@@ -7,8 +7,6 @@ import {
   DragOverlay,
   closestCorners,
   KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
   useSensor,
   useSensors,
   type DragStartEvent,
@@ -16,6 +14,7 @@ import {
 } from "@dnd-kit/core";
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRowDragSensors } from "@/hooks/useRowDragSensors";
 import type { Todo, DayTodosResponse, ListTodosResponse } from "@/lib/types";
 import {
   sourceToQueryKey,
@@ -36,12 +35,7 @@ export function TodoDndProvider({ children }: { children: ReactNode }) {
   const [activeTodo, setActiveTodo] = useState<Todo | null>(null);
 
   const sensors = useSensors(
-    useSensor(MouseSensor, {
-      activationConstraint: { distance: 5 },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 200, tolerance: 8 },
-    }),
+    ...useRowDragSensors(),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })

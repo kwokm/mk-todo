@@ -16,6 +16,7 @@ import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from 
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS as DndCSS } from "@dnd-kit/utilities";
 import { OutlineContext, type Destination } from "@/hooks/useOutline";
+import { useRowDragSensors } from "@/hooks/useRowDragSensors";
 import { GrowingTextarea } from "./GrowingTextarea";
 import { MobileNotebook } from "./MobileTaskToolbar";
 import { RowActions } from "./RowActions";
@@ -377,7 +378,9 @@ function Checklist({
   const [lastTarget, setLastTarget] = useState<Destination | null>(null);
   const addCountId = useId();
   const full = items.length >= CHECKLIST_MAX_ITEMS;
-  const sensors = useSensors(useSensor(PointerSensor, {activationConstraint: {distance: 5}}));
+  const mobile = useContext(MobileNotebook);
+  const rowSensors = useRowDragSensors();
+  const gripSensors = useSensors(useSensor(PointerSensor, {activationConstraint: {distance: 5}}));
 
   if (target !== lastTarget) {
     setLastTarget(target);
@@ -493,7 +496,7 @@ function Checklist({
   );
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter}
+    <DndContext sensors={mobile ? rowSensors : gripSensors} collisionDetection={closestCenter}
       onDragEnd={({active, over}) => {
         if (!over || active.id === over.id) return;
         const toIndex = items.findIndex(item => item.id === over.id);
@@ -527,6 +530,8 @@ function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPr
   const text = draft ?? item.text;
   const tooLong = text.length > CHECKLIST_ITEM_MAX_LENGTH;
   const showCount = draft !== null && text.length >= ITEM_WARN_AT;
+  // Leave long presses in the active editor to native text selection.
+  const dragRow = mobile && count > 1 && draft === null;
 
   /** Save the retext, if it says something new; blank reverts. An overlong one stays, marked. */
   function commit() {
@@ -568,9 +573,10 @@ function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPr
 
   return (
     <li ref={setNodeRef} data-subtask=""
+      {...(dragRow ? listeners : undefined)}
       style={{transform:DndCSS.Transform.toString(transform), transition}}
       className={cn("relative flex min-h-8 items-start gap-x-1 px-1 hover:bg-[#111] focus-within:bg-white/[0.02] @max-[336px]:pointer-coarse:flex-wrap", isDragging && "z-10 bg-[#222]")}>
-      {count > 1 && (
+      {!mobile && count > 1 && (
         <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners}
           tabIndex={-1} aria-label={`Drag subtask ${index + 1}`}
           className={cn(CONTROL, "detail-reveal touch-none cursor-grab text-white/50 active:cursor-grabbing absolute -left-11 mouse:-left-5")}>
@@ -582,6 +588,8 @@ function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPr
         role="checkbox"
         aria-checked={item.done}
         aria-label={item.text}
+        onMouseDown={contain}
+        onTouchStart={contain}
         onClick={() => onEdit({ type: "toggle", itemId: item.id, done: !item.done })}
         className={cn(
           CONTROL, FOCUS_RING,
@@ -606,12 +614,14 @@ function Subtask({ item, index, count, register, onEdit, onNext, onRemoved, onPr
         onKeyDown={handleKeyDown}
         className={cn(
           FIELD,
+          dragRow && "select-none [-webkit-touch-callout:none]",
           item.done && draft === null && "text-muted-foreground line-through",
           tooLong && "ring-1 ring-red-400/60"
         )}
       />
       {showCount && <LimitCount id={countId} length={text.length} max={CHECKLIST_ITEM_MAX_LENGTH} />}
-      <RowActions onMouseDown={e => {
+      <RowActions onTouchStart={contain} onMouseDown={e => {
+        contain(e);
         // On phones the controls belong to the active field. Keep them mounted through the tap.
         if (mobile) e.preventDefault();
       }} className="text-white/60 @max-[336px]:pointer-coarse:w-full @max-[336px]:pointer-coarse:justify-end">

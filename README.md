@@ -172,7 +172,7 @@ Click the chevron beside a task to show its notes and subtasks. The note icon on
 - Press Tab while editing a title to open its notes, then Tab again for **Add subtask**. Shift+Tab moves back. Escape cancels the current edit and closes details.
 - Click away or press Cmd/Ctrl+Enter to save a Markdown note. Empty notes disappear.
 - Press Enter in a subtask to insert another directly below. On a blank line after a new task, Tab starts a subtask under it.
-- Hover over a subtask or focus it to reveal the checkmark, up and down arrows, and delete button. Touch screens show these controls directly. Drag the grip or press Alt+↑/↓ to reorder. Checking every item leaves the parent open.
+- On phones, hold and drag a subtask to reorder it. Tap the text to edit or reveal the move and delete buttons. While editing, a long press selects text. On larger screens, drag the grip to reorder. Alt+↑/↓ also works in the editor. Checking every item leaves the parent open.
 
 Task creation and editing accept `notes` (up to 5,000 characters) and `checklist` (up to 50 items, 200 characters each). For example, `add_task` accepts `{"text":"Pack","notes":"Gate **4**","checklist":[{"text":"Passport"}]}`. New items receive IDs and default to unfinished.
 
