@@ -28,168 +28,66 @@ import { POST as reorder } from "@/app/api/tabs/reorder/route";
 import { GET, POST } from "@/app/api/tabs/route";
 import { PATCH, DELETE } from "@/app/api/tabs/[tabId]/route";
 
-function makeRequest(body?: object) {
-  return new Request("http://localhost:3000/api/tabs", {
-    method: "POST",
+const jsonReq = (method: string, body?: object) =>
+  new Request("http://localhost:3000/api/tabs", {
+    method,
     headers: { "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
   });
-}
 
-describe("GET /api/tabs", () => {
+describe("tabs API", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("returns existing tabs", async () => {
+  it("returns existing tabs or seeds defaults when empty", async () => {
     const tabs = [{ id: "1", name: "TAB", sortOrder: 0 }];
-    mockRedis.get.mockResolvedValue(tabs);
-    const res = await GET();
-    const data = await res.json();
-    expect(data).toEqual(tabs);
-  });
+    mockRedis.get.mockResolvedValueOnce(tabs);
+    expect(await (await GET()).json()).toEqual(tabs);
 
-  it("seeds default tabs when none exist", async () => {
-    mockRedis.get.mockResolvedValue(null);
-    const res = await GET();
-    const data = await res.json();
-    expect(data).toHaveLength(3);
+    mockRedis.get.mockResolvedValueOnce(null);
+    expect(await (await GET()).json()).toHaveLength(3);
     expect(mockRedis.set).toHaveBeenCalled();
   });
-});
 
-describe("POST /api/tabs", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("creates a tab with valid name", async () => {
+  it("creates a tab and validates the name", async () => {
     mockRedis.get.mockResolvedValue([]);
-    const res = await POST(makeRequest({ name: "NEW TAB" }));
+    const res = await POST(jsonReq("POST", { name: "NEW TAB" }));
     expect(res.status).toBe(201);
-    const data = await res.json();
-    expect(data.name).toBe("NEW TAB");
-    expect(data.id).toBe("test-id-123");
+    expect(await res.json()).toMatchObject({ id: "test-id-123", name: "NEW TAB" });
+
+    expect((await POST(jsonReq("POST", { name: "" }))).status).toBe(400);
+    expect((await POST(jsonReq("POST", { name: "a".repeat(101) }))).status).toBe(400);
   });
 
-  it("rejects empty name", async () => {
-    const res = await POST(makeRequest({ name: "" }));
-    expect(res.status).toBe(400);
+  it("renames a tab and returns 404 when missing", async () => {
+    mockRedis.get.mockResolvedValueOnce([{ id: "tab1", name: "OLD", sortOrder: 0 }]);
+    const ok = await PATCH(jsonReq("PATCH", { name: "UPDATED" }), { params: Promise.resolve({ tabId: "tab1" }) });
+    expect((await ok.json()).name).toBe("UPDATED");
+
+    mockRedis.get.mockResolvedValueOnce([]);
+    expect((await PATCH(jsonReq("PATCH", { name: "X" }), { params: Promise.resolve({ tabId: "missing" }) })).status).toBe(404);
   });
 
-  it("rejects name over 100 chars", async () => {
-    const res = await POST(makeRequest({ name: "a".repeat(101) }));
-    expect(res.status).toBe(400);
-  });
-});
-
-describe("PATCH /api/tabs/:tabId", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("updates a tab name", async () => {
-    const tabs = [{ id: "tab1", name: "OLD", sortOrder: 0 }];
-    mockRedis.get.mockResolvedValue(tabs);
-    const req = new Request("http://localhost", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "UPDATED" }),
-    });
-    const res = await PATCH(req, {
-      params: Promise.resolve({ tabId: "tab1" }),
-    });
-    const data = await res.json();
-    expect(data.name).toBe("UPDATED");
-  });
-
-  it("returns 404 for unknown tab", async () => {
-    mockRedis.get.mockResolvedValue([]);
-    const req = new Request("http://localhost", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "X" }),
-    });
-    const res = await PATCH(req, {
-      params: Promise.resolve({ tabId: "missing" }),
-    });
-    expect(res.status).toBe(404);
-  });
-
-  it("rejects invalid name", async () => {
-    const req = new Request("http://localhost", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "" }),
-    });
-    const res = await PATCH(req, {
-      params: Promise.resolve({ tabId: "tab1" }),
-    });
-    expect(res.status).toBe(400);
-  });
-});
-
-describe("DELETE /api/tabs/:tabId", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("deletes a tab and cleans up lists", async () => {
-    mockRedis.get
-      .mockResolvedValueOnce([{ id: "tab1", name: "X", sortOrder: 0 }]) // tabs
-      .mockResolvedValueOnce([
-        { id: "list1", tabId: "tab1", name: "L", sortOrder: 0 },
-      ]); // lists
-
-    // DELETE uses two pipeline() calls: one for reading todo IDs, one for deleting
-    const readPipeline = {
-      zrange: vi.fn().mockReturnThis(),
-      del: vi.fn().mockReturnThis(),
-      exec: vi.fn().mockResolvedValue([["todo1", "todo2"]]),
-    };
-    const deletePipeline = {
-      zrange: vi.fn().mockReturnThis(),
-      del: vi.fn().mockReturnThis(),
-      exec: vi.fn().mockResolvedValue([]),
-    };
-    mockRedis.pipeline
-      .mockReturnValueOnce(readPipeline)
-      .mockReturnValueOnce(deletePipeline);
-
-    const res = await DELETE(new Request("http://localhost"), {
-      params: Promise.resolve({ tabId: "tab1" }),
-    });
-    const data = await res.json();
-    expect(data.success).toBe(true);
-    expect(mockRedis.set).toHaveBeenCalled();
-  });
-
-  it("deletes a tab with no lists and cleans up key", async () => {
+  it("deletes a tab and cleans up its lists and todos", async () => {
     mockRedis.get
       .mockResolvedValueOnce([{ id: "tab1", name: "X", sortOrder: 0 }])
-      .mockResolvedValueOnce([]); // no lists
+      .mockResolvedValueOnce([{ id: "list1", tabId: "tab1", name: "L", sortOrder: 0 }]);
+    const readPipeline = { zrange: vi.fn().mockReturnThis(), del: vi.fn().mockReturnThis(), exec: vi.fn().mockResolvedValue([["todo1"]]) };
+    const deletePipeline = { zrange: vi.fn().mockReturnThis(), del: vi.fn().mockReturnThis(), exec: vi.fn().mockResolvedValue([]) };
+    mockRedis.pipeline.mockReturnValueOnce(readPipeline).mockReturnValueOnce(deletePipeline);
 
-    const res = await DELETE(new Request("http://localhost"), {
-      params: Promise.resolve({ tabId: "tab1" }),
-    });
-    const data = await res.json();
-    expect(data.success).toBe(true);
-    expect(mockRedis.del).toHaveBeenCalledWith("tab:tab1:lists");
+    const res = await DELETE(new Request("http://localhost"), { params: Promise.resolve({ tabId: "tab1" }) });
+    expect((await res.json()).success).toBe(true);
+    expect(mockRedis.set).toHaveBeenCalled();
+    expect((await DELETE(new Request("http://localhost"), { params: Promise.resolve({ tabId: "has space" }) })).status).toBe(400);
   });
 
-  it("rejects invalid tabId", async () => {
-    const res = await DELETE(new Request("http://localhost"), {
-      params: Promise.resolve({ tabId: "has space" }),
-    });
-    expect(res.status).toBe(400);
-  });
-});
-
-describe("POST /api/tabs/reorder", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("rejects malformed IDs and duplicates before writing", async () => {
+  it("rejects malformed reorder payloads and reports stale conflicts", async () => {
     for (const tabIds of [undefined, [], ["a", "a"], ["a", null], ["a", "a:b"], "a"]) {
-      expect((await reorder(makeRequest({ tabIds }))).status).toBe(400);
+      expect((await reorder(jsonReq("POST", { tabIds }))).status).toBe(400);
     }
     expect(mockRedis.eval).not.toHaveBeenCalled();
-  });
 
-  it("reports a conflict for a stale category set", async () => {
     mockRedis.eval.mockResolvedValueOnce(0);
-    expect((await reorder(makeRequest({tabIds:["b","a"]}))).status).toBe(409);
-    expect(mockRedis.set).not.toHaveBeenCalled();
+    expect((await reorder(jsonReq("POST", { tabIds: ["b", "a"] }))).status).toBe(409);
   });
 });

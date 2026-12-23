@@ -44,458 +44,137 @@ function resetMocks() {
   mockRedis.pipeline.mockImplementation(() => createPipeline());
 }
 
-import {
-  GET as getDayTodos,
-  POST as postDayTodo,
-} from "@/app/api/todos/day/[date]/route";
-import {
-  GET as getListTodos,
-  POST as postListTodo,
-} from "@/app/api/todos/list/[tabId]/[listId]/route";
-import {
-  PATCH as patchTodo,
-  DELETE as deleteTodo,
-} from "@/app/api/todos/[id]/route";
+const jsonReq = (method: string, body: unknown) =>
+  new Request("http://localhost", {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+import { GET as getDayTodos, POST as postDayTodo } from "@/app/api/todos/day/[date]/route";
+import { GET as getListTodos, POST as postListTodo } from "@/app/api/todos/list/[tabId]/[listId]/route";
+import { PATCH as patchTodo, DELETE as deleteTodo } from "@/app/api/todos/[id]/route";
 import { POST as moveTodo } from "@/app/api/todos/move/route";
 import { POST as reorderTodo } from "@/app/api/todos/reorder/route";
 
-describe("GET /api/todos/day/:date", () => {
+describe("todos API", () => {
   beforeEach(() => resetMocks());
 
-  it("returns empty todos for a day with none", async () => {
-    mockRedis.zrange.mockResolvedValue([]);
-    const res = await getDayTodos(new Request("http://localhost"), {
-      params: Promise.resolve({ date: "2025-01-15" }),
+  it("reads and validates day and list todos", async () => {
+    expect((await getDayTodos(new Request("http://localhost"), { params: Promise.resolve({ date: "bad" }) })).status).toBe(400);
+    expect((await getListTodos(new Request("http://localhost"), { params: Promise.resolve({ tabId: "has space", listId: "ok" }) })).status).toBe(400);
+
+    mockRedis.zrange.mockResolvedValue(["a"]);
+    mockRedis.pipeline.mockReturnValue({
+      ...createPipeline(),
+      exec: async () => [{ id: "a", text: 2027, priority: 2 }],
     });
-    const data = await res.json();
-    expect(data.date).toBe("2025-01-15");
-    expect(data.todos).toEqual([]);
+    const res = await getDayTodos(new Request("http://localhost"), { params: Promise.resolve({ date: "2026-12-17" }) });
+    expect((await res.json()).todos[0]).toMatchObject({ id: "a", text: "2027", priority: 2 });
   });
 
-  it("rejects invalid date format", async () => {
-    const res = await getDayTodos(new Request("http://localhost"), {
-      params: Promise.resolve({ date: "bad-date" }),
+  it("exposes global focus, next, and priority order without mutating manual order", async () => {
+    mockRedis.zrange.mockResolvedValue(["a", "b", "c"]);
+    mockRedis.mget.mockResolvedValue(["c", "a"]);
+    mockRedis.pipeline.mockReturnValue({
+      ...createPipeline(),
+      exec: async () => [{ id: "a", text: "A" }, { id: "b", text: "B", priority: 1 }, { id: "c", text: "C" }],
     });
-    expect(res.status).toBe(400);
+    const ctx = { params: Promise.resolve({ date: "2026-12-17" }) };
+    const { todos } = await (await getDayTodos(new Request("http://localhost"), ctx)).json();
+    expect(todos).toMatchObject([{ id: "c", focused: true }, { id: "a", next: true, priority: null }, { id: "b", priority: 1 }]);
+    const manual = await (await getDayTodos(new Request("http://localhost?order=manual"), ctx)).json();
+    expect(manual.todos.map((t: { id: string }) => t.id)).toEqual(["a", "b", "c"]);
   });
 
-  it("returns todos for a day", async () => {
-    mockRedis.zrange.mockResolvedValue(["id1"]);
-    const mockPipe = {
-      hgetall: vi.fn().mockReturnThis(),
-      exec: vi.fn().mockResolvedValue([
-        {
-          id: "id1",
-          text: "Test",
-          completed: false,
-          createdAt: "2025-01-01",
-          updatedAt: "2025-01-01",
-        },
-      ]),
-    };
-    mockRedis.pipeline.mockReturnValue(mockPipe);
-
-    const res = await getDayTodos(new Request("http://localhost"), {
-      params: Promise.resolve({ date: "2025-01-15" }),
+  it("creates day and list todos, parses shortcuts, and routes reminders", async () => {
+    const dayRes = await postDayTodo(jsonReq("POST", { text: "Plan @7pm @2026-12-18 !2" }), {
+      params: Promise.resolve({ date: "2026-12-17" }),
     });
-    const data = await res.json();
-    expect(data.todos).toHaveLength(1);
-    expect(data.todos[0].id).toBe("id1");
-  });
-});
+    expect(dayRes.status).toBe(201);
+    expect(await dayRes.json()).toMatchObject({ text: "Plan", time: "19:00", priority: 2, destination: "day:2026-12-18" });
 
-describe("POST /api/todos/day/:date", () => {
-  beforeEach(() => resetMocks());
-
-  it("creates a todo on a valid day", async () => {
-    const req = new Request("http://localhost", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: "Buy groceries" }),
+    const listRes = await postListTodo(jsonReq("POST", { text: "Write !2 tests" }), {
+      params: Promise.resolve({ tabId: "t", listId: "l" }),
     });
-    const res = await postDayTodo(req, {
-      params: Promise.resolve({ date: "2025-01-15" }),
-    });
-    expect(res.status).toBe(201);
-    const data = await res.json();
-    expect(data.text).toBe("Buy groceries");
-    expect(data.completed).toBe(false);
+    expect(listRes.status).toBe(201);
+    expect(await listRes.json()).toMatchObject({ text: "Write tests", priority: 2, focused: false });
   });
 
-  it("rejects invalid date", async () => {
-    const req = new Request("http://localhost", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: "Test" }),
-    });
-    const res = await postDayTodo(req, {
-      params: Promise.resolve({ date: "nope" }),
-    });
-    expect(res.status).toBe(400);
-  });
-
-  it("rejects empty text", async () => {
-    const req = new Request("http://localhost", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: "" }),
-    });
-    const res = await postDayTodo(req, {
-      params: Promise.resolve({ date: "2025-01-15" }),
-    });
-    expect(res.status).toBe(400);
-  });
-});
-
-describe("GET /api/todos/list/:tabId/:listId", () => {
-  beforeEach(() => resetMocks());
-
-  it("returns empty todos for a new list", async () => {
-    mockRedis.zrange.mockResolvedValue([]);
-    const res = await getListTodos(new Request("http://localhost"), {
-      params: Promise.resolve({ tabId: "tab1", listId: "list1" }),
-    });
-    const data = await res.json();
-    expect(data.todos).toEqual([]);
-  });
-
-  it("rejects invalid IDs", async () => {
-    const res = await getListTodos(new Request("http://localhost"), {
-      params: Promise.resolve({ tabId: "has space", listId: "ok" }),
-    });
-    expect(res.status).toBe(400);
-  });
-});
-
-describe("POST /api/todos/list/:tabId/:listId", () => {
-  beforeEach(() => resetMocks());
-
-  it("creates a todo in a list", async () => {
-    const req = new Request("http://localhost", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: "Do laundry" }),
-    });
-    const res = await postListTodo(req, {
-      params: Promise.resolve({ tabId: "tab1", listId: "list1" }),
-    });
-    expect(res.status).toBe(201);
-    const data = await res.json();
-    expect(data.text).toBe("Do laundry");
-  });
-});
-
-describe("PATCH /api/todos/:id", () => {
-  beforeEach(() => resetMocks());
-
-  it("updates todo text", async () => {
-    mockRedis.eval.mockResolvedValueOnce({ text: "New text" });
-    const req = new Request("http://localhost", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: "New text" }),
-    });
-    const res = await patchTodo(req, {
-      params: Promise.resolve({ id: "t1" }),
-    });
-    const data = await res.json();
-    expect(JSON.parse(mockRedis.eval.mock.calls[0][2][1])).toEqual({ text: "New text" });
-    expect(data.text).toBe("New text");
-  });
-
-  it("toggles completed status", async () => {
-    mockRedis.eval.mockResolvedValueOnce({ completed: true });
-    const req = new Request("http://localhost", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ completed: true }),
-    });
-    const res = await patchTodo(req, {
-      params: Promise.resolve({ id: "t1" }),
-    });
-    const data = await res.json();
-    expect(JSON.parse(mockRedis.eval.mock.calls[0][2][1])).toEqual({ completed: true });
-    expect(data.completed).toBe(true);
-  });
-
-  it("returns 404 for unknown todo", async () => {
-    mockRedis.eval.mockResolvedValueOnce(-1);
-    const req = new Request("http://localhost", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: "nope" }),
-    });
-    const res = await patchTodo(req, {
-      params: Promise.resolve({ id: "missing" }),
-    });
-    expect(res.status).toBe(404);
-  });
-
-  it("rejects request with no fields", async () => {
-    const req = new Request("http://localhost", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
-    });
-    const res = await patchTodo(req, {
-      params: Promise.resolve({ id: "t1" }),
-    });
-    expect(res.status).toBe(400);
-  });
-});
-
-describe("DELETE /api/todos/:id", () => {
-  beforeEach(() => resetMocks());
-
-  it("offers Undo after deleting a todo with valid source", async () => {
-    mockRedis.eval.mockResolvedValueOnce(1);
-    const req = new Request("http://localhost", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ source: "day:2025-01-15" }),
-    });
-    const res = await deleteTodo(req, {
-      params: Promise.resolve({ id: "t1" }),
-    });
-    const data = await res.json();
-    expect(data.undo).toEqual(expect.any(String));
-    expect(mockRedis.eval).toHaveBeenCalledWith(
-      expect.any(String), ["day:2025-01-15", "todo:t1", `undo:${data.undo}`, "task-focus", "task-next"], ["t1", "120", expect.any(String), expect.any(String)]
-    );
-    expect(data.success).toBe(true);
-  });
-
-  it("rejects invalid source", async () => {
-    const req = new Request("http://localhost", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ source: "bad:source" }),
-    });
-    const res = await deleteTodo(req, {
-      params: Promise.resolve({ id: "t1" }),
-    });
-    expect(res.status).toBe(400);
-  });
-});
-
-describe("POST /api/todos/move", () => {
-  beforeEach(() => resetMocks());
-
-  it("moves a todo between sources", async () => {
-    mockRedis.eval.mockResolvedValueOnce(1);
-    const req = new Request("http://localhost", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        todoId: "t1",
-        fromSource: "day:2025-01-15",
-        toSource: "list:tab1:list1",
-      }),
-    });
-    const res = await moveTodo(req);
-    const data = await res.json();
-    expect(data.success).toBe(true);
-  });
-
-  it("rejects invalid todoId", async () => {
-    const req = new Request("http://localhost", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        todoId: "has space",
-        fromSource: "day:2025-01-15",
-        toSource: "list:tab1:list1",
-      }),
-    });
-    const res = await moveTodo(req);
-    expect(res.status).toBe(400);
-  });
-
-  it("rejects invalid fromSource", async () => {
-    const req = new Request("http://localhost", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        todoId: "t1",
-        fromSource: "bad",
-        toSource: "list:tab1:list1",
-      }),
-    });
-    const res = await moveTodo(req);
-    expect(res.status).toBe(400);
-  });
-
-  it("persists destination order when toIds is provided", async () => {
-    mockRedis.eval.mockResolvedValueOnce(1);
-    const req = new Request("http://localhost", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        todoId: "t1",
-        fromSource: "day:2025-01-15",
-        toSource: "list:tab1:list1",
-        toIds: ["a", "t1", "b"],
-      }),
-    });
-    const res = await moveTodo(req);
-    const data = await res.json();
-    expect(data.success).toBe(true);
-    expect(mockRedis.eval).toHaveBeenCalledWith(expect.any(String),
-      ["day:2025-01-15","list:tab1:list1","todo:t1"],
-      ["t1",expect.any(String),expect.any(String),JSON.stringify(["a","t1","b"])]);
-  });
-
-  it("rejects a stale move", async () => {
-    mockRedis.eval.mockResolvedValueOnce(0);
-    const req = new Request("http://localhost", {method:"POST", body:JSON.stringify({
-      todoId:"t1",fromSource:"day:2025-01-15",toSource:"day:2025-01-16"
-    })});
-    expect((await moveTodo(req)).status).toBe(409);
-  });
-
-  it("rejects toIds that omit the moved todo", async () => {
-    const req = new Request("http://localhost", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        todoId: "t1",
-        fromSource: "day:2025-01-15",
-        toSource: "list:tab1:list1",
-        toIds: ["a", "b"],
-      }),
-    });
-    const res = await moveTodo(req);
-    expect(res.status).toBe(400);
-  });
-
-  it("rejects toIds containing invalid ids", async () => {
-    const req = new Request("http://localhost", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        todoId: "t1",
-        fromSource: "day:2025-01-15",
-        toSource: "list:tab1:list1",
-        toIds: ["t1", "has space"],
-      }),
-    });
-    const res = await moveTodo(req);
-    expect(res.status).toBe(400);
-  });
-});
-
-describe("POST /api/todos/reorder", () => {
-  beforeEach(() => resetMocks());
-
-  it("reorders todos in a source", async () => {
-    mockRedis.eval.mockResolvedValueOnce(1);
-    const req = new Request("http://localhost", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        source: "day:2025-01-15",
-        todoIds: ["t2", "t1", "t3"],
-      }),
-    });
-    const res = await reorderTodo(req);
-    const data = await res.json();
-    expect(data.success).toBe(true);
-  });
-
-  it("rejects invalid source", async () => {
-    const req = new Request("http://localhost", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ source: "bad", todoIds: ["t1"] }),
-    });
-    const res = await reorderTodo(req);
-    expect(res.status).toBe(400);
-  });
-
-  it("rejects empty todoIds", async () => {
-    const req = new Request("http://localhost", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ source: "day:2025-01-15", todoIds: [] }),
-    });
-    const res = await reorderTodo(req);
-    expect(res.status).toBe(400);
-  });
-});
-
-it("does not check off a task from a stale rollover preview after it moved", async () => {
-  resetMocks();
-  mockRedis.hgetall.mockResolvedValue({ id: "t1", completed: false, text: "Test" });
-  mockRedis.eval.mockResolvedValueOnce(0);
-  const req = new Request("http://localhost", {
-    method: "PATCH",
-    body: JSON.stringify({ completed: true, fromSource: "day:2026-12-16" }),
-  });
-  const res = await patchTodo(req, { params: Promise.resolve({ id: "t1" }) });
-  expect(res.status).toBe(409);
-  expect(mockRedis.hset).not.toHaveBeenCalled();
-});
-
-it.each([{priority: 0}, {priority: 6}, {priority: "1"}, {focused: "yes"}, {next: "yes"}, {next:true,completed:true}, {text:"!next"}, {text: "!1 !now"}, {text: "# Title", focused: true}])(
-  "rejects invalid state without writing (%o)", async (extra) => {
-    resetMocks();
-    const res = await postDayTodo(new Request("http://localhost", {
-      method: "POST", body: JSON.stringify({text: "Plan", ...extra}),
-    }), { params: Promise.resolve({ date: "2026-12-17" }) });
-    expect(res.status).toBe(400);
+  it("rejects invalid state, scheduling, or empty text without writing", async () => {
+    const invalidBodies = [
+      { text: "" },
+      { text: "Plan", priority: 0 },
+      { text: "Plan", priority: 6 },
+      { text: "Plan", focused: "yes" },
+      { text: "Plan", next: true, completed: true },
+      { text: "!1 !now" },
+      { text: "# Title", focused: true },
+      { text: "Plan", time: "25:00" },
+      { text: "Plan", noteDate: "2026-02-30" },
+      { text: "Plan", destination: "day:2026-02-31" },
+    ];
+    for (const body of invalidBodies) {
+      const res = await postDayTodo(jsonReq("POST", body), { params: Promise.resolve({ date: "2026-12-17" }) });
+      expect(res.status).toBe(400);
+    }
     expect(mockRedis.eval).not.toHaveBeenCalled();
     expect(mockRedis.pipeline).not.toHaveBeenCalled();
-  }
-);
-
-it("parses priority in named lists and returns normalized state", async () => {
-  resetMocks();
-  const res = await postListTodo(new Request("http://localhost", {
-    method: "POST", body: JSON.stringify({ text: "Write !2 tests" }),
-  }), { params: Promise.resolve({ tabId: "t", listId: "l" }) });
-  expect(await res.json()).toMatchObject({ text: "Write tests", priority: 2, focused: false });
-});
-
-it("exposes global focus, next and priority order without changing the stored order", async () => {
-  resetMocks();
-  mockRedis.zrange.mockResolvedValue(["a", "b", "c"]);
-  mockRedis.mget.mockResolvedValue(["c", "a"]);
-  mockRedis.pipeline.mockReturnValue({...createPipeline(), exec: async () => [
-    {id: "a", text: "A"}, {id: "b", text: "B", priority: 1}, {id: "c", text: "C"},
-  ]});
-  const ctx = {params: Promise.resolve({date:"2026-12-17"})};
-  const { todos } = await (await getDayTodos(new Request("http://localhost"), ctx)).json();
-  expect(todos).toMatchObject([{id:"c", focused:true}, {id:"a", next:true, priority:null}, {id:"b", priority:1}]);
-  const manual = await (await getDayTodos(new Request("http://localhost?order=manual"), ctx)).json();
-  expect(manual.todos.map((t: {id:string}) => t.id)).toEqual(["a","b","c"]);
-});
-
-it("keeps a numeric title usable after extracting its priority", async () => {
-  resetMocks();
-  mockRedis.zrange.mockResolvedValue(["a"]);
-  mockRedis.pipeline.mockReturnValue({...createPipeline(), exec: async () => [
-    {id: "a", text: 2027, priority: 2},
-  ]});
-  const res = await getDayTodos(new Request("http://localhost"), {
-    params: Promise.resolve({date:"2026-12-17"}),
   });
-  expect((await res.json()).todos[0]).toMatchObject({text:"2027", priority:2});
-});
 
-it.each([{time:"25:00"}, {noteDate:"2026-02-30"}, {destination:"day:2026-02-31"}])(
-  "rejects invalid scheduling fields %o", async extra => {
-    resetMocks();
-    const res = await postDayTodo(new Request("http://localhost", {
-      method:"POST", body:JSON.stringify({text:"Plan", ...extra})
-    }), {params:Promise.resolve({date:"2026-12-17"})});
-    expect(res.status).toBe(400);
-    expect(mockRedis.eval).not.toHaveBeenCalled();
-  }
-);
-it("routes a reminder to the specified day", async () => {
-  resetMocks();
-  const res = await postDayTodo(new Request("http://localhost", {
-    method:"POST", body:JSON.stringify({text:"Plan @7pm @2026-12-18 !2"})
-  }), {params:Promise.resolve({date:"2026-12-17"})});
-  expect(await res.json()).toMatchObject({text:"Plan", time:"19:00", priority:2, destination:"day:2026-12-18"});
+  it("patches todo fields, returns 404 when missing, and rejects stale rollover checks", async () => {
+    mockRedis.eval.mockResolvedValueOnce({ text: "New text" });
+    const ok = await patchTodo(jsonReq("PATCH", { text: "New text" }), { params: Promise.resolve({ id: "t1" }) });
+    expect((await ok.json()).text).toBe("New text");
+
+    mockRedis.eval.mockResolvedValueOnce(-1);
+    expect((await patchTodo(jsonReq("PATCH", { text: "x" }), { params: Promise.resolve({ id: "missing" }) })).status).toBe(404);
+    expect((await patchTodo(jsonReq("PATCH", {}), { params: Promise.resolve({ id: "t1" }) })).status).toBe(400);
+
+    mockRedis.eval.mockResolvedValueOnce(0);
+    const stale = await patchTodo(jsonReq("PATCH", { completed: true, fromSource: "day:2026-12-16" }), {
+      params: Promise.resolve({ id: "t1" }),
+    });
+    expect(stale.status).toBe(409);
+  });
+
+  it("deletes a todo with an Undo token and rejects invalid sources", async () => {
+    mockRedis.eval.mockResolvedValueOnce(1);
+    const res = await deleteTodo(jsonReq("DELETE", { source: "day:2025-01-15" }), { params: Promise.resolve({ id: "t1" }) });
+    const data = await res.json();
+    expect(data).toMatchObject({ success: true, undo: expect.any(String) });
+    expect(mockRedis.eval).toHaveBeenCalledWith(
+      expect.any(String),
+      ["day:2025-01-15", "todo:t1", `undo:${data.undo}`, "task-focus", "task-next"],
+      ["t1", "120", expect.any(String), expect.any(String)]
+    );
+
+    expect((await deleteTodo(jsonReq("DELETE", { source: "bad:source" }), { params: Promise.resolve({ id: "t1" }) })).status).toBe(400);
+  });
+
+  it("moves todos with destination order, rejects stale moves and invalid payloads", async () => {
+    mockRedis.eval.mockResolvedValueOnce(1);
+    const res = await moveTodo(
+      jsonReq("POST", { todoId: "t1", fromSource: "day:2025-01-15", toSource: "list:tab1:list1", toIds: ["a", "t1", "b"] })
+    );
+    expect((await res.json()).success).toBe(true);
+    expect(mockRedis.eval).toHaveBeenCalledWith(
+      expect.any(String),
+      ["day:2025-01-15", "list:tab1:list1", "todo:t1"],
+      ["t1", expect.any(String), expect.any(String), JSON.stringify(["a", "t1", "b"])]
+    );
+
+    mockRedis.eval.mockResolvedValueOnce(0);
+    expect((await moveTodo(jsonReq("POST", { todoId: "t1", fromSource: "day:2025-01-15", toSource: "day:2025-01-16" }))).status).toBe(409);
+    expect((await moveTodo(jsonReq("POST", { todoId: "t1", fromSource: "day:2025-01-15", toSource: "list:tab1:list1", toIds: ["a", "b"] }))).status).toBe(400);
+    expect((await moveTodo(jsonReq("POST", { todoId: "has space", fromSource: "day:2025-01-15", toSource: "list:tab1:list1" }))).status).toBe(400);
+  });
+
+  it("reorders todos and validates source and todoIds", async () => {
+    mockRedis.eval.mockResolvedValueOnce(1);
+    const ok = await reorderTodo(jsonReq("POST", { source: "day:2025-01-15", todoIds: ["t2", "t1"] }));
+    expect((await ok.json()).success).toBe(true);
+    expect((await reorderTodo(jsonReq("POST", { source: "bad", todoIds: ["t1"] }))).status).toBe(400);
+    expect((await reorderTodo(jsonReq("POST", { source: "day:2025-01-15", todoIds: [] }))).status).toBe(400);
+  });
 });

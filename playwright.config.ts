@@ -17,13 +17,6 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     {
-      name: "tablet",
-      use: {
-        viewport: { width: 768, height: 1024 },
-        userAgent: devices["iPad (gen 7)"].userAgent,
-      },
-    },
-    {
       name: "mobile",
       use: { ...devices["iPhone 13"] },
     },

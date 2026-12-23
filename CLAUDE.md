@@ -20,7 +20,7 @@ bun test src/__tests__/path/to/file.test.ts
 bunx playwright test e2e/calendar.spec.ts
 ```
 
-Unit tests live in `src/__tests__/`. E2E tests live in `e2e/`. Vitest uses jsdom; Playwright runs three project profiles: desktop (1280×720), tablet (iPad), mobile (iPhone 13).
+Unit tests live in `src/__tests__/`. E2E tests live in `e2e/`. Vitest uses jsdom; Playwright runs two project profiles: desktop (1280×720) and mobile (iPhone 13).
 
 Environment: copy `.env.example` → `.env.local` and supply `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
 

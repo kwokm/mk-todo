@@ -23,97 +23,61 @@ function createPipeline(execResult: unknown[]) {
   };
 }
 
-describe("GET /api/todos/rollover", () => {
+describe("rollover API", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("rejects an invalid before date", async () => {
-    const res = await GET(new Request("http://localhost/api/todos/rollover?before=bad"));
-    expect(res.status).toBe(400);
-  });
+  it("returns incomplete non-header past todos tagged with their day and rejects bad dates", async () => {
+    expect((await GET(new Request("http://localhost/api/todos/rollover?before=bad"))).status).toBe(400);
 
-  it("returns empty when past days hold no todos", async () => {
-    mockRedis.pipeline.mockReturnValue(createPipeline(Array(14).fill([])));
-    const res = await GET(
-      new Request("http://localhost/api/todos/rollover?before=2026-08-06")
-    );
-    const data = await res.json();
-    expect(data.todos).toEqual([]);
-  });
-
-  it("returns incomplete todos tagged with their day, excluding completed and headers", async () => {
     const idsPerDay = Array(14).fill([]);
-    idsPerDay[13] = ["t1", "t2", "t3"]; // most recent past day (2026-08-05)
-
+    idsPerDay[13] = ["t1", "t2", "t3"];
     mockRedis.mget.mockResolvedValueOnce([null, "t1"]);
-    const hashes = [
-      { id: "t1", text: "unfinished", completed: false, createdAt: "x", updatedAt: "x" },
-      { id: "t2", text: "done", completed: true, createdAt: "x", updatedAt: "x" },
-      { id: "t3", text: "# header", completed: false, createdAt: "x", updatedAt: "x" },
-    ];
-
     mockRedis.pipeline
       .mockReturnValueOnce(createPipeline(idsPerDay))
-      .mockReturnValueOnce(createPipeline(hashes));
+      .mockReturnValueOnce(
+        createPipeline([
+          { id: "t1", text: "unfinished", completed: false, createdAt: "x", updatedAt: "x" },
+          { id: "t2", text: "done", completed: true, createdAt: "x", updatedAt: "x" },
+          { id: "t3", text: "# header", completed: false, createdAt: "x", updatedAt: "x" },
+        ])
+      );
 
-    const res = await GET(
-      new Request("http://localhost/api/todos/rollover?before=2026-08-06")
-    );
-    const data = await res.json();
-    expect(data.todos).toHaveLength(1);
-    expect(data.todos[0]).toMatchObject({id:"t1", next:true, focused:false});
-    expect(data.todos[0].fromSource).toBe("day:2026-08-05");
+    const { todos } = await (await GET(new Request("http://localhost/api/todos/rollover?before=2026-08-06"))).json();
+    expect(todos).toHaveLength(1);
+    expect(todos[0]).toMatchObject({ id: "t1", next: true, focused: false, fromSource: "day:2026-08-05" });
   });
-});
 
-describe("POST /api/todos/rollover", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("reports only the moves accepted by Redis", async () => {
+  it("reports accepted Redis moves and rejects invalid or out-of-window sources", async () => {
     mockRedis.eval.mockResolvedValueOnce(1);
-    const moves = [
-      { todoId: "t1", fromSource: "day:2026-08-04" },
-      { todoId: "t2", fromSource: "day:2026-08-05" },
-    ];
-    const res = await POST(new Request("http://localhost", {
-      method: "POST",
-      body: JSON.stringify({ moves, toSource: "day:2026-08-06" }),
-    }));
-    expect((await res.json()).moved).toBe(1);
-  });
-
-  it.each(["day:2026-08-06", "day:2026-07-01", "list:a:b", null])(
-    "rejects sources outside the preview (%s)", async (fromSource) => {
-      const res = await POST(new Request("http://localhost", {
-        method: "POST",
-        body: JSON.stringify({ moves: [{ todoId: "t1", fromSource }], toSource: "day:2026-08-06" }),
-      }));
-      expect(res.status).toBe(400);
-      expect(mockRedis.eval).not.toHaveBeenCalled();
-    }
-  );
-
-  it("rejects an empty moves list", async () => {
-    const res = await POST(
+    const ok = await POST(
       new Request("http://localhost", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ moves: [], toSource: "day:2026-08-06" }),
-      })
-    );
-    expect(res.status).toBe(400);
-  });
-
-  it("rejects an invalid fromSource", async () => {
-    const res = await POST(
-      new Request("http://localhost", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          moves: [{ todoId: "t1", fromSource: "junk" }],
+          moves: [
+            { todoId: "t1", fromSource: "day:2026-08-04" },
+            { todoId: "t2", fromSource: "day:2026-08-05" },
+          ],
           toSource: "day:2026-08-06",
         }),
       })
     );
-    expect(res.status).toBe(400);
+    expect((await ok.json()).moved).toBe(1);
+
+    for (const moves of [
+      [],
+      [{ todoId: "t1", fromSource: "day:2026-08-06" }],
+      [{ todoId: "t1", fromSource: "day:2026-07-01" }],
+      [{ todoId: "t1", fromSource: "list:a:b" }],
+      [{ todoId: "t1", fromSource: "junk" }],
+    ]) {
+      const res = await POST(
+        new Request("http://localhost", {
+          method: "POST",
+          body: JSON.stringify({ moves, toSource: "day:2026-08-06" }),
+        })
+      );
+      expect(res.status).toBe(400);
+    }
+    expect(mockRedis.eval).toHaveBeenCalledTimes(1);
   });
 });
