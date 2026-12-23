@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient, type QueryKey } from "@tanstack/
 import { toast } from "sonner";
 import { generateId } from "@/lib/utils";
 import type { ListTarget } from "@/lib/schedule";
-import { parseTitle } from "@/lib/task-state";
+import { applyOptions, parseTitle } from "@/lib/task-state";
 import type {
   TaskChanges,
   TaskOptionsPatch,
@@ -39,16 +39,18 @@ export function useListTodos(tabId: string, listId: string) {
   });
 }
 
-// Only the previously focused columns need refreshing after a switch.
-function releaseFocus(client: ReturnType<typeof useQueryClient>, id: string) {
+// Release the previous owner of just the pin being assigned.
+function releasePin(client: ReturnType<typeof useQueryClient>, id: string, changes: TaskChanges) {
+  const pin = changes.focused ? "focused" : changes.next ? "next" : null;
+  if (!pin) return [];
   const changed: QueryKey[] = [];
   for (const name of ["dayTodos", "listTodos", "rollover"]) {
     for (const [key, data] of client.getQueriesData<{ todos: Todo[] }>({ queryKey: [name] })) {
-      if (!data?.todos?.some(t => t.focused && t.id !== id)) continue;
+      if (!data?.todos?.some(t => t[pin] && t.id !== id)) continue;
       changed.push(key);
       client.setQueryData(key, {
         ...data,
-        todos: data.todos.map(t => t.focused && t.id !== id ? { ...t, focused: false } : t),
+        todos: data.todos.map(t => t[pin] && t.id !== id ? { ...t, [pin]: false } : t),
       });
     }
   }
@@ -101,7 +103,7 @@ export function useCreateTodo() {
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...parseTitle(text, new Date(), lists), ...options, noteDate }),
+        body: JSON.stringify({ ...applyOptions(parseTitle(text, new Date(), lists), options), noteDate }),
       });
       if (!res.ok) throw new Error("Failed to create todo");
       return res.json();
@@ -118,9 +120,9 @@ export function useCreateTodo() {
         DayTodosResponse | ListTodosResponse
       >(queryKey);
 
-      const optimisticTodo = { ...optimisticTask(text, requestedId, lists), ...options };
+      const optimisticTodo = applyOptions(optimisticTask(text, requestedId, lists), options);
       const tempId = optimisticTodo.id;
-      const released = optimisticTodo.focused ? releaseFocus(queryClient, tempId) : [];
+      const released = releasePin(queryClient, tempId, optimisticTodo);
 
       queryClient.setQueryData<TodosCache>(queryKey, old => old && ({
         ...old,
@@ -196,14 +198,22 @@ export function invalidateTodos(
 }
 
 function optimisticUpdate(todo: Todo, changes: TaskChanges): Todo {
-  const next = { ...todo, ...changes };
-  if (changes.completed) {
-    next.focused = false;
-    if (!todo.completed) next.completedAt = new Date().toISOString();
-  } else if (changes.completed === false) {
-    delete next.completedAt;
+  const updated = applyOptions(todo, changes);
+  const heading = changes.text?.startsWith("# ");
+  if (heading || changes.completed) {
+    updated.focused = false;
+    updated.next = false;
   }
-  return next;
+  if (heading) {
+    updated.priority = null;
+    updated.time = null;
+  }
+  if (changes.completed && !todo.completed) {
+    updated.completedAt = new Date().toISOString();
+  } else if (changes.completed === false) {
+    delete updated.completedAt;
+  }
+  return updated;
 }
 
 export function useUpdateTodo() {
@@ -229,7 +239,7 @@ export function useUpdateTodo() {
         DayTodosResponse | ListTodosResponse
       >(queryKey);
 
-      const released = updates.focused ? releaseFocus(queryClient, id) : [];
+      const released = releasePin(queryClient, id, updates);
       queryClient.setQueryData<TodosCache>(queryKey, old => old && ({
         ...old,
         todos: old.todos.map(t => t.id === id ? optimisticUpdate(t, updates) : t),
@@ -491,7 +501,7 @@ function restoreToRollover(
     if (!old || old.todos.some((t) => t.id === todo.id)) return old;
     const todos = [...old.todos];
     const at = todos.findIndex((t) => t.fromSource > todo.fromSource);
-    todos.splice(at === -1 ? todos.length : at, 0, { ...todo, completed: false, focused: false });
+    todos.splice(at === -1 ? todos.length : at, 0, { ...todo, completed: false, focused: false, next: false });
     return { todos };
   });
 }
@@ -551,8 +561,8 @@ export function useSweepRollover() {
         const present = new Set(old.todos.map((t) => t.id));
         const arriving = todos
           .filter((t) => !present.has(t.id))
-          .map(({ id, text, completed, createdAt, updatedAt, priority, focused, notes, checklist }): Todo => ({
-            id, text, completed, createdAt, updatedAt, priority, focused, notes, checklist,
+          .map(({ id, text, completed, createdAt, updatedAt, priority, focused, next, notes, checklist, time, noteDate }): Todo => ({
+            id, text, completed, createdAt, updatedAt, priority, focused, next, notes, checklist, time, noteDate,
           }));
         return { ...old, todos: [...old.todos, ...arriving] };
       });

@@ -73,7 +73,7 @@ describe("TopBar", () => {
     const help = screen.getByRole("button", { name: "Cheatsheet" });
     await user.click(help);
     const sheet = screen.getByRole("dialog", { name: "Cheatsheet" });
-    for (const entry of ["!1", "!5", "!now", "Tab", "Dec 16", "Shift", "# Heading"]) {
+    for (const entry of ["!1", "!5", "!now", "!next", "Tab", "Dec 16", "Shift", "# Heading"]) {
       expect(sheet).toHaveTextContent(entry);
     }
     await user.keyboard("{Escape}");

@@ -49,7 +49,8 @@ export function PriorityMark({ priority }: { priority?: Priority | null }) {
 }
 
 const focus = { label: "Focus now", shortcut: "!now", level: null };
-const choices = [focus, ...priorities];
+const upcoming = { label: "Up next", shortcut: "!next", level: null };
+const choices = [focus, upcoming, ...priorities];
 const panel = "w-64 max-w-[calc(100vw-1rem)] overflow-y-auto max-h-[var(--radix-popover-content-available-height)] border-white/15 bg-[#101010] p-1 text-white";
 const option = "flex min-h-11 w-full items-center gap-3 rounded-sm px-3 text-sm hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400";
 
@@ -57,7 +58,7 @@ function Choice({ label, shortcut, level }: typeof choices[number]) {
   return (
     <>
       <span className="flex-1 text-left">{label}</span>
-      <span className={cn("inline-flex items-center gap-1 text-xs", !level && "text-purple-300")} style={level ? { color: priorityColors[level] } : undefined}>
+      <span className={cn("inline-flex items-center gap-1 text-xs", !level && (shortcut === "!next" ? "text-[#ff8788]" : "text-purple-300"))} style={level ? { color: priorityColors[level] } : undefined}>
         {level === "fun" && <SunsetStar />}
         {shortcut}
       </span>
@@ -82,14 +83,15 @@ export function TaskOptions({ todo, change, toolbar }: { toolbar?: boolean; todo
           type="button"
           ref={trigger}
           disabled={todo.id.startsWith("temp-")}
-          aria-label={`Priority and focus${todo.priority ? `, ${priorityName}` : ""}${todo.focused ? ", focused" : ""}`}
+          aria-label={`Priority and focus${todo.priority ? `, ${priorityName}` : ""}${todo.focused ? ", focused" : todo.next ? ", up next" : ""}`}
           title="Priority and focus"
           onKeyDown={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
           className={cn(
             "flex shrink-0 items-center justify-center rounded-sm text-white/55 hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400",
             !toolbar && todo.priority && !todo.completed ? "rule-control rule-priority" : "size-11 mouse:size-5",
-            todo.focused && "text-purple-300"
+            todo.focused && "text-purple-300",
+            todo.next && "text-[#ff8788]"
           )}
         >
           {!toolbar && todo.priority
@@ -112,6 +114,11 @@ export function TaskOptions({ todo, change, toolbar }: { toolbar?: boolean; todo
           className={cn(option, "disabled:opacity-50")} onClick={() => choose({focused: !todo.focused})}>
           <Target className="size-4 text-purple-300" />
           <Choice {...focus} label={todo.focused ? "Stop focusing" : "Focus now"} />
+        </button>
+        <button type="button" disabled={todo.completed} aria-pressed={!!todo.next}
+          className={cn(option, "disabled:opacity-50")} onClick={() => choose({next: !todo.next})}>
+          <Check className={cn("size-4 text-[#ff8788]", !todo.next && "invisible")} />
+          <Choice {...upcoming} label={todo.next ? "Clear next" : "Up next"} />
         </button>
         <div className="my-1 border-t border-white/10" />
         {priorities.map(p => (

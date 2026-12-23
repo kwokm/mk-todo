@@ -116,7 +116,7 @@ export function readTodo(raw: Record<string, unknown>): Todo {
   // Older hashes may contain fields that are no longer part of the task API.
   const fields: Record<string, unknown> = {};
   for (const key of ["id", "text", "completed", "completedAt", "createdAt", "updatedAt",
-    "time", "noteDate", "priority", "focused", "destination"]) {
+    "time", "noteDate", "priority", "focused", "next", "destination"]) {
     if (key in raw) fields[key] = raw[key];
   }
   const notes = decodeNotes(raw.notes);

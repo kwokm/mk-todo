@@ -74,15 +74,15 @@ export function TodoDndProvider({ children }: { children: ReactNode }) {
       const oldIndex = todos.findIndex((t) => t.id === active.id);
       const newIndex = todos.findIndex((t) => t.id === over.id);
       if (oldIndex === -1 || newIndex === -1) return;
-      // The pinned row may actually belong under a different heading.
-      if (todos[oldIndex].focused || todos[newIndex].focused) return;
+      // Pinned rows may actually belong under a different heading.
+      if ([todos[oldIndex], todos[newIndex]].some(t => t.focused || t.next)) return;
 
       const todoIds = arrayMove(todos, oldIndex, newIndex).map((t) => t.id);
       if (todoIds.some((id) => id.startsWith("temp-"))) return;
 
       reorderTodo.mutate({ source: fromSource, todoIds });
     } else {
-      // The rendered positions include priority sorting and the focus pin.
+      // The rendered positions include priority sorting and both pins.
       // Resolve the drop against the manual sequence used by Redis.
       const target = queryClient.getQueryData<DayTodosResponse | ListTodosResponse>(
         sourceToQueryKey(toSource)
@@ -92,7 +92,7 @@ export function TodoDndProvider({ children }: { children: ReactNode }) {
         todoId: String(active.id),
         fromSource,
         toSource,
-        toIndex: overData?.todo?.focused ? 0 : overIndex >= 0 ? overIndex : undefined,
+        toIndex: (overData?.todo?.focused || overData?.todo?.next) ? 0 : overIndex >= 0 ? overIndex : undefined,
       });
     }
   }

@@ -5,7 +5,7 @@ import { createServer } from "../../mcp/server";
 import { redis } from "@/lib/redis";
 
 vi.mock("@/lib/redis", () => ({
-  redis: { set: vi.fn(), hget: vi.fn(), hkeys: vi.fn(), hmget: vi.fn(), eval: vi.fn(), get: vi.fn(), pipeline: vi.fn(), zrange: vi.fn(), hgetall: vi.fn(), hset: vi.fn(), keys: vi.fn() },
+  redis: { mget: vi.fn(), set: vi.fn(), hget: vi.fn(), hkeys: vi.fn(), hmget: vi.fn(), eval: vi.fn(), get: vi.fn(), pipeline: vi.fn(), zrange: vi.fn(), hgetall: vi.fn(), hset: vi.fn(), keys: vi.fn() },
 }));
 
 let client: Client;
@@ -18,6 +18,7 @@ const pipe = {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  vi.mocked(redis.mget).mockResolvedValue([null, null]);
   vi.mocked(redis.pipeline).mockReturnValue(pipe as never);
   const [a, b] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: "test", version: "1" });
@@ -58,7 +59,7 @@ it.each(["2026-02-30", "list:home:missing", "not a day", ""])("refuses %s withou
 it("edits only supplied fields, including reopening", async () => {
   vi.mocked(redis.eval).mockResolvedValue({ id: "t", text: "Tea", completed: false });
   expect((await call("edit_task", { id: "t", completed: false })).isError).toBeFalsy();
-  expect(redis.eval).toHaveBeenCalledWith(expect.any(String), ["todo:t", "task-focus"], ["t", JSON.stringify({ completed: false }), expect.any(String), expect.any(String)]);
+  expect(redis.eval).toHaveBeenCalledWith(expect.any(String), ["todo:t", "task-focus", "task-next"], ["t", JSON.stringify({ completed: false }), expect.any(String), expect.any(String)]);
 });
 
 it("does not write on invalid input or recreate a deleted task", async () => {
@@ -76,12 +77,13 @@ it("keeps backend errors out of tool results", async () => {
   expect(JSON.stringify(result)).not.toContain("private connection");
 });
 
-it("advertises and accepts priority and global focus on both writes", async () => {
+it("advertises priority and both global pins on task writes", async () => {
   const { tools } = await client.listTools();
   for (const name of ["add_task", "edit_task"]) {
     const fields = tools.find(t => t.name === name)!.inputSchema.properties;
     expect(fields).toHaveProperty("priority");
     expect(fields).toHaveProperty("focused");
+    expect(fields).toHaveProperty("next");
     for (const bad of [{priority: 6}, {priority: "1"}, {focused: 1}]) {
       expect((await call(name, {...(name === "edit_task" ? {id: "a"} : {text:"Task"}), ...bad})).isError).toBe(true);
     }
@@ -91,16 +93,20 @@ it("advertises and accepts priority and global focus on both writes", async () =
   expect(JSON.parse((added.content as {text:string}[])[0].text)).toMatchObject({ priority: 5, focused: true });
   vi.mocked(redis.eval).mockResolvedValueOnce({id:"a", priority:null, focused:false});
   expect((await call("edit_task", {id:"a", priority:null, focused:false})).isError).toBeFalsy();
-  expect(redis.eval).toHaveBeenLastCalledWith(expect.any(String), ["todo:a","task-focus"],
+  expect(redis.eval).toHaveBeenLastCalledWith(expect.any(String), ["todo:a","task-focus", "task-next"],
     ["a", JSON.stringify({priority:0,focused:false}), expect.any(String), expect.any(String)]);
 });
 
 it("discovers the active task and available options without a destination", async () => {
-  vi.mocked(redis.get).mockImplementation(async key => key === "tabs" ? [] : "active");
-  vi.mocked(redis.hgetall).mockResolvedValue({id:"active", text:"Focus", priority:3, completed:false});
+  vi.mocked(redis.get).mockResolvedValue([]);
+  vi.mocked(redis.mget).mockResolvedValue(["active","later"]);
+  vi.mocked(redis.hgetall).mockResolvedValueOnce({id:"active", text:"Focus", priority:3, completed:false})
+    .mockResolvedValueOnce({id:"later", text:"Send proofs", priority:"fun", completed:false});
   const result = await call("list_destinations");
   const data = JSON.parse((result.content as {text:string}[])[0].text);
   expect(data.currentFocus).toMatchObject({id:"active", focused:true, priority:3});
+  expect(data.currentNext).toMatchObject({id:"later", next:true, focused:false, priority:"fun"});
+  expect(data.taskOptions.next).toContain("!next");
   expect(data.taskOptions).not.toHaveProperty("repeat");
   expect(data.taskOptions.priorities.map((p: {level:number | string}) => p.level)).toEqual([1,2,"fun",3,4,5]);
   expect(data.taskOptions.priorities[2]).toMatchObject({label:"Personal enrichment",shortcut:"!fun"});
@@ -164,7 +170,7 @@ it.each(["2026-12-17", "list:home:chores"])("lists completed tasks last in %s, r
   }
   const done = {id:"a", text:"Done", priority:1, completed:true};
   vi.mocked(redis.zrange).mockResolvedValueOnce(["a","b"]);
-  vi.mocked(redis.get).mockResolvedValueOnce("a");
+  vi.mocked(redis.mget).mockResolvedValueOnce(["a",null]);
   pipe.exec.mockResolvedValueOnce([done, {id:"b", text:"Open", completed:false}]);
   const result = await call("list_tasks", {destination});
   const {todos} = JSON.parse((result.content as {text:string}[])[0].text);
@@ -238,4 +244,19 @@ it("accepts fun as a structured priority on MCP creates, batches and edits", asy
   expect((await call("edit_task", {id:"a", priority:"fun"})).isError).toBeFalsy();
   expect(JSON.parse(String(vi.mocked(redis.eval).mock.calls.at(-1)![2]![1]))).toEqual({priority:"fun"});
   expect((await call("edit_task", {id:"a", priority:2.5})).isError).toBe(true);
+});
+
+it("supports next in structured writes, validates both pins, and preserves priority", async () => {
+  for (const request of [{text:"A", next:"yes"}, {text:"A", next:true, focused:true}, {text:"# A",next:true}]) {
+    expect((await call("add_task",request)).isError).toBe(true);
+  }
+  expect((await call("add_tasks", {tasks:[{text:"A !next"},{text:"B",next:true}]})).isError).toBe(true);
+  expect(redis.eval).not.toHaveBeenCalled();
+  const added = await call("add_tasks", {tasks:[{text:"A !now"},{text:"B !now",next:true,priority:2}]});
+  expect(JSON.parse((added.content as {text:string}[])[0].text).tasks).toMatchObject([
+    {text:"A",focused:true,next:false}, {text:"B",next:true,focused:false,priority:2}
+  ]);
+  vi.mocked(redis.eval).mockResolvedValueOnce({id:"a", next:false});
+  expect((await call("edit_task",{id:"a",next:false})).isError).toBe(false);
+  expect(JSON.parse(String(vi.mocked(redis.eval).mock.calls.at(-1)![2]![1]))).toEqual({next:false});
 });

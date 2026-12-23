@@ -9,7 +9,7 @@ import { noteDate } from "@/lib/note-store";
 import { history, linkedTasks, unfinished } from "./reports";
 import { GET as search } from "@/app/api/search/route";
 import { redis } from "@/lib/redis";
-import { FOCUS_KEY, withState, prepareTask, insertTasks, knownDestination, taskChanges, updateTask } from "@/lib/task-store";
+import { readPins, withState, prepareTask, insertTasks, knownDestination, taskChanges, updateTask } from "@/lib/task-store";
 import { priorities } from "@/lib/task-state";
 import type { Tab, Todo, TodoList, TaskChanges } from "@/lib/types";
 import { CHECKLIST_ITEM_MAX_LENGTH, CHECKLIST_MAX_ITEMS, NOTES_MAX_LENGTH } from "@/lib/details";
@@ -35,7 +35,9 @@ const state = {
   priority: z.union([z.literal(1), z.literal(2), z.literal("fun"), z.literal(3), z.literal(4), z.literal(5)]).nullable().optional()
     .describe("In order: 1 urgent, 2 high, fun for personal enrichment (!fun), 3 medium, 4 low, 5 lowest. Use null to clear. Omit to preserve."),
   focused: z.boolean().optional()
-    .describe("True moves this unfinished task to the top and replaces global focus. False releases this task. Omit to preserve."),
+    .describe("True sets !now, replaces global focus and removes !next from this task. False releases this task. Omit to preserve."),
+  next: z.boolean().optional()
+    .describe("True marks this unfinished task !next below !now and replaces the previous next task globally. Removes focus from this task. False clears next on this task. No automatic promotion."),
 };
 type TaskInput = Omit<TaskChanges, "checklist"> & { checklist?: z.infer<typeof state.checklist> };
 
@@ -93,6 +95,7 @@ async function addTasks(today: Date, entries: z.infer<typeof addSchema>[], batch
     prepared.push(prepareTask(key, changes));
   }
   if (prepared.filter(t => t.focused).length > 1) return invalid("Only one task may be focused");
+  if (prepared.filter(t => t.next).length > 1) return invalid("Only one task may be next");
   const keys = [...new Set(prepared.map(t => t.destination))];
   if (!(await Promise.all(keys.map(knownDestination))).every(Boolean)) return invalid();
   const added = await insertTasks(prepared);
@@ -112,14 +115,18 @@ async function result(run: () => Promise<Response>, changed = false) {
 }
 
 export function createServer(timeZone?: string) {
-  const server = new McpServer({ name: "mk-todo", version: "1.3.0" });
+  const server = new McpServer({ name: "mk-todo", version: "1.4.0" });
   server.registerTool("list_destinations", {
-    description: "Get today's date, tabs and list keys (including empty lists), task options and the current global focus.",
+    description: "Get today's date, tabs and list keys (including empty lists), task options and the global !now and !next tasks.",
     inputSchema: z.object({}).strict(), annotations: read,
   }, () => result(async () => {
     const tabs = (await redis.get<Tab[]>("tabs")) ?? [];
-    const focus = await redis.get<string>(FOCUS_KEY);
-    const current = focus ? await redis.hgetall<Todo & Record<string, unknown>>(`todo:${focus}`) : null;
+    const pins = await readPins();
+    const [currentFocus, currentNext] = await Promise.all(pins.map(async id => {
+      if (!id) return null;
+      const task = await redis.hgetall<Todo & Record<string, unknown>>(`todo:${id}`);
+      return task && !task.completed ? withState(task, pins) : null;
+    }));
     return Response.json({
       taskOptions: {
         priorities,
@@ -130,8 +137,9 @@ export function createServer(timeZone?: string) {
         time: "HH:MM local, no alert. Null clears.",
         noteDate: "Link a daily note by date. Null unlinks.",
         focused: "One unfinished task globally. !now sets focus. Completion clears it.",
+        next: "One unfinished task globally. !next pins below !now without changing priority. Completion clears it. Promote explicitly with focused=true.",
       },
-      currentFocus: current && !current.completed ? withState(current, focus) : null,
+      currentFocus, currentNext,
       today: formatDateKey(calendarToday(timeZone)),
       timeZone: timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       tabs: await Promise.all(tabs.map(async tab => ({
@@ -142,17 +150,17 @@ export function createServer(timeZone?: string) {
   }));
 
   server.registerTool("list_tasks", {
-    description: "Read a day or list in display order with IDs, completion, priority, focus, notes and subtasks. Focus first, then priorities within each heading. Timed reminders follow untimed tasks chronologically. Each section ends with completed tasks, most recently checked first.",
+    description: "Read a day or list in display order with IDs, completion, priority, focus, notes and subtasks. Focus first, then !next, then priorities within each heading. Timed reminders follow untimed tasks chronologically. Each section ends with completed tasks, most recently checked first.",
     inputSchema: z.object({ destination }).strict(), annotations: read,
   }, ({ destination }) => result(() => tasks(calendarToday(timeZone), destination)));
 
   server.registerTool("search_tasks", {
-    description: "Find up to 20 tasks by case-insensitive text across all days and lists. Includes priority and focus. Use the returned ID to edit.",
+    description: "Find up to 20 tasks by case-insensitive text across all days and lists. Includes priority, focus and next. Use the returned ID to edit.",
     inputSchema: z.object({ query: z.string().trim().min(2).max(500) }).strict(), annotations: read,
   }, ({ query }) => result(() => search(new Request(`http://localhost/api/search?q=${encodeURIComponent(query)}`))));
 
   server.registerTool("add_task", {
-    description: "Add one task to a day or list with optional priority, focus, Markdown notes and subtasks. Returns the new task with its ID. Do not repeat a successful call.",
+    description: "Add one task to a day or list with optional priority, focus, next, Markdown notes and subtasks. Returns the new task with its ID. Do not repeat a successful call.",
     inputSchema: addSchema, annotations: { ...write, idempotentHint: false },
   }, entry => result(() => addTasks(calendarToday(timeZone), [entry], false), true));
 
@@ -163,7 +171,7 @@ export function createServer(timeZone?: string) {
   }, args => result(() => addTasks(calendarToday(timeZone), args.tasks, true),true));
 
   server.registerTool("edit_task", {
-    description: "Edit text, priority, focus, time, noteDate, completion, notes or the full checklist by ID. Use edit_subtask for one item. Supply only changed fields. Completing clears focus and keeps priority. Reopen with completed=false.",
+    description: "Edit text, priority, focus, next, time, noteDate, completion, notes or the full checklist by ID. Use edit_subtask for one item. Supply only changed fields. Completing clears that task’s focus or next and keeps priority. Reopen with completed=false.",
     inputSchema: z.object({
       id: z.string().refine(isValidId, "Invalid task ID."),
       text: text.optional(),

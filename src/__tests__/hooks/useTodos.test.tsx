@@ -132,3 +132,16 @@ it("records a check once, clears focus and restores only priority when reopened"
   expect(row()).toMatchObject({completed:false, focused:false, priority:2});
   expect(row().completedAt).toBeUndefined();
 });
+
+it("releases only the old next task across lists, then promotes explicitly", async () => {
+  const day = ["dayTodos", TODAY], list = ["listTodos", "tab1", "list1"];
+  queryClient.setQueryData(list, {todos:[{id:"a",text:"A",focused:true},{id:"b",text:"B",next:true}]});
+  queryClient.setQueryData(day, {todos:[{id:"c",text:"C",priority:"fun"}]});
+  const edit = hook(useUpdateTodo);
+  await edit.mutateAsync({id:"c", source:"day:"+TODAY, next:true});
+  expect(queryClient.getQueryData(list)).toMatchObject({todos:[{focused:true},{next:false}]});
+  await edit.mutateAsync({id:"a", source:LIST, completed:true});
+  expect(queryClient.getQueryData(day)).toMatchObject({todos:[{next:true,priority:"fun"}]});
+  await edit.mutateAsync({id:"c", source:"day:"+TODAY, focused:true});
+  expect(queryClient.getQueryData(day)).toMatchObject({todos:[{next:false,focused:true,priority:"fun"}]});
+});

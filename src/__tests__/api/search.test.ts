@@ -4,6 +4,7 @@ const { mockRedis } = vi.hoisted(() => ({
   mockRedis: {
     keys: vi.fn(),
     get: vi.fn(),
+    mget: vi.fn().mockResolvedValue([null, null]),
     pipeline: vi.fn(),
   },
 }));
@@ -45,8 +46,8 @@ describe("GET /api/search", () => {
         createPipeline([todo("t1", "Buy Groceries"), todo("t2", "grocery run")])
       );
 
+    mockRedis.mget.mockResolvedValueOnce(["t1", "t2"]);
     mockRedis.get
-      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce([{ id: "tab1", name: "UNDERLYING", sortOrder: 0 }])
       .mockResolvedValueOnce([
         { id: "list1", tabId: "tab1", name: "Chores", sortOrder: 0 },
@@ -57,7 +58,8 @@ describe("GET /api/search", () => {
 
     expect(data.results).toHaveLength(2);
     // Prefix match ranks first
-    expect(data.results[0].id).toBe("t2");
+    expect(data.results[0]).toMatchObject({ id: "t2", next: true, focused: false });
+    expect(data.results[1]).toMatchObject({ id: "t1", next: false, focused: true });
     expect(data.results[0].location).toBe("UNDERLYING / Chores");
     expect(data.results[1].source).toBe("day:2026-08-05");
     expect(data.results[1].location).toBe("");

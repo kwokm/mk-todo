@@ -356,3 +356,75 @@ test("Sunset ranks between 2 and 3 and survives edits and reopening", async ({pa
     await clean(page.request,date,marker);
   }
 });
+
+test("Coral follows the single next task without promoting it when focus finishes", async ({ page, baseURL }, info) => {
+  const call = localMcp(page.request, baseURL);
+  const initial = await call("list_destinations");
+  test.skip(!!initial.currentFocus || !!initial.currentNext, "Preserve existing pins");
+  const date = "2094-09-18";
+  const marker = crypto.randomUUID().slice(0, 8);
+  await page.clock.setFixedTime(new Date(date + "T12:00:00"));
+  const column = page.locator(`[data-container-id="day:${date}"]`);
+  const row = (id: string) => column.locator(`[data-todo-id="${id}"]`);
+  const edit = (id: string, fields: object) => call("edit_task", { id, ...fields });
+  let listTask: { id: string; destination: string } | undefined;
+  try {
+    const { tasks: [urgent, upcoming, active] } = await call("add_tasks", {tasks:[
+      { text:"Book studio " + marker, destination:date, priority:1 },
+      { text:"Send proofs " + marker + " !next", destination:date, priority:"fun" },
+      { text:"Edit photos " + marker, destination:date, focused:true },
+    ]});
+    await page.goto("/");
+    const rows = column.locator("[data-todo-id]").filter({hasText:marker});
+    await expect(rows.nth(0)).toHaveAttribute("data-todo-id", active.id);
+    await expect(rows.nth(1)).toHaveAttribute("data-next", "true");
+    const coral = row(upcoming.id);
+    await expect(coral).toHaveAttribute("data-priority", "fun");
+    const wash = await coral.locator(".task-line").evaluate(el => getComputedStyle(el).backgroundImage);
+    expect(wash).toContain("255, 83, 85, 0.28");
+    await expect(coral.locator(".rule-priority svg")).toBeVisible();
+    expect(await edit(active.id, {completed:true})).toMatchObject({focused:false});
+    expect(await call("list_destinations")).toMatchObject({currentFocus:null, currentNext:{id:upcoming.id}});
+    await page.reload();
+    await expect(rows.first()).toHaveAttribute("data-todo-id", upcoming.id);
+    await expect(coral).not.toHaveAttribute("data-focused");
+    await row(urgent.id).getByRole("button",{name:/Priority and focus/}).click();
+    const patch = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(urgent.id));
+    const choice = page.getByRole("button",{name:/Up next/});
+    if (info.project.name === "mobile") await choice.tap();
+    else await choice.click();
+    expect(await (await patch).json()).toMatchObject({next:true,priority:1});
+    await expect(coral).not.toHaveAttribute("data-next");
+    await expect(row(urgent.id)).toHaveAttribute("data-next", "true");
+    const { results } = await call("search_tasks",{query:marker});
+    expect(results.find((t:{id:string}) => t.id === urgent.id)).toMatchObject({next:true});
+
+    const { tabs } = await call("list_destinations");
+    const destination = tabs.flatMap((tab: {lists: {destination:string}[]}) => tab.lists)[0].destination;
+    const created = await call("add_task", {text:"Print " + marker, destination, next:true, priority:4});
+    listTask = {id:created.id, destination};
+    expect((await call("list_tasks",{destination})).todos[0]).toMatchObject({id:created.id,next:true});
+    expect((await call("list_tasks",{destination:date})).todos[0]).toMatchObject({id:urgent.id,next:false});
+    expect(await edit(created.id,{focused:true})).toMatchObject({focused:true,next:false,priority:4});
+    expect(await edit(created.id,{next:true})).toMatchObject({focused:false,next:true,priority:4});
+    expect(await edit(created.id,{completed:true})).toMatchObject({next:false,priority:4});
+    expect(await edit(created.id,{completed:false})).toMatchObject({focused:false,next:false,priority:4});
+
+    for (const replace of [false,true]) {
+      await edit(upcoming.id,{next:true});
+      const deleted = await page.request.delete("/api/todos/"+upcoming.id, {data:{source:"day:"+date}});
+      const { undo } = await deleted.json();
+      expect((await call("list_destinations")).currentNext).toBeNull();
+      if (replace) await edit(urgent.id,{next:true});
+      const restored = await page.request.post("/api/todos/undo",{data:{token:undo}});
+      expect(await restored.json()).toMatchObject({restored:1});
+      expect((await call("list_destinations")).currentNext.id).toBe(replace ? urgent.id : upcoming.id);
+    }
+  } finally {
+    await clean(page.request,date,marker);
+    if (listTask) {
+      const deleted = await page.request.delete("/api/todos/"+listTask.id, {data:{source:listTask.destination}});
+      expect(deleted.ok()).toBe(true);
+    }
+  }
+});

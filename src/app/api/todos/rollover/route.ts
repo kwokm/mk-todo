@@ -1,4 +1,4 @@
-import { FOCUS_KEY, withState } from "@/lib/task-store";
+import { readPins, withState } from "@/lib/task-store";
 import { displayTodos } from "@/lib/task-state";
 import { NextResponse } from "next/server";
 import { redis } from "@/lib/redis";
@@ -41,13 +41,13 @@ export async function GET(req: Request) {
 
   const todosPipeline = redis.pipeline();
   for (const id of ids) todosPipeline.hgetall(`todo:${id}`);
-  const [raw, focus] = await Promise.all([todosPipeline.exec(), redis.get<string>(FOCUS_KEY)]);
+  const [raw, pins] = await Promise.all([todosPipeline.exec(), readPins()]);
   const results = raw as unknown as (Todo | null)[];
   let offset = 0;
   const todos = dates.flatMap((date, index) => {
     const start = offset;
     offset += idsPerDay[index]?.length ?? 0;
-    const rows = results.slice(start, offset).flatMap(t => t ? [withState(t, focus)] : []);
+    const rows = results.slice(start, offset).flatMap(t => t ? [withState(t, pins)] : []);
     return displayTodos(rows)
       .filter(t => !t.completed && !t.text.startsWith("# "))
       .map(t => ({ ...t, fromSource: `day:${date}` }));

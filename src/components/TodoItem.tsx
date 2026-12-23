@@ -7,7 +7,7 @@ import { DetailsGlyph, DetailsIndicator, DetailsPanel } from "./TodoDetails";
 import { hasDetails } from "@/lib/details";
 import { contain } from "./MenuScrim";
 import { priorityColors, TaskInput, TaskOptions, type TaskField } from "./TaskOptions";
-import { titleChanges } from "@/lib/task-state";
+import { applyOptions, titleChanges } from "@/lib/task-state";
 import { cn } from "@/lib/utils";
 import { renderMarkdown } from "@/lib/markdown";
 import type { TaskChanges, Todo } from "@/lib/types";
@@ -187,7 +187,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
   }
 
   function saveEdit(extra?: TaskChanges) {
-    const changes = { ...titleChanges(todo, editText, lists), ...extra };
+    const changes = applyOptions(titleChanges(todo, editText, lists), extra);
     if (Object.keys(changes).length) onUpdate(todo.id, changes);
     setEditing(false);
   }
@@ -348,6 +348,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
       data-todo-id={todo.id}
       data-todo-source={source}
       data-focused={todo.focused || undefined}
+      data-next={todo.next || undefined}
       data-time={todo.completed ? undefined : todo.time ?? undefined}
       data-priority={todo.completed ? undefined : todo.priority ?? undefined}
       className={cn("@container min-w-0", flashing && "animate-flash")}
@@ -359,7 +360,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           "task-line group relative flex min-h-8 items-start gap-x-1 px-1 transition-colors duration-150",
           !mobile && "@max-[350px]:pointer-coarse:flex-wrap",
           editing ? "bg-white/[0.02]" :
-            todo.focused ? "focused-task" : "hover:bg-[#1a1a1a]"
+            todo.focused ? "focused-task" : todo.next ? "next-task" : "hover:bg-[#1a1a1a]"
         )}
       >
         <button
@@ -411,6 +412,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
             className={cn(
               "task-title min-w-0 flex-1 cursor-text break-words px-1 py-2.5 mouse:py-1 text-[15px] leading-6 text-white/90",
               todo.focused && "font-bold text-white",
+              todo.next && "font-medium text-[#fafafa]",
               todo.completed && "text-muted-foreground line-through opacity-50"
             )}
           >
@@ -438,7 +440,7 @@ export function TodoItem({ todo, source, onUpdate, onDelete }: TodoItemProps) {
           {actions}
         </RowActions>}
         {mobile && editing && source && canExpand && (
-          <MobileTaskToolbar field={inputRef} source={source} todo={{ ...todo, ...titleChanges(todo, editText, lists) }}
+          <MobileTaskToolbar field={inputRef} source={source} todo={applyOptions(todo, titleChanges(todo, editText, lists))}
             onSave={saveEdit}
             onDetails={notes => {
               saveEdit();

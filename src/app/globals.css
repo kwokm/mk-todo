@@ -184,6 +184,15 @@
     );
     box-shadow: inset 3px 0 0 #c084fc;
   }
+  .next-task {
+    background-image: linear-gradient(
+      270deg,
+      rgb(255 83 85 / 28%),
+      rgb(255 83 85 / 13.44%) 49%,
+      rgb(255 83 85 / 1.26%)
+    );
+    box-shadow: inset 3px 0 0 #ff8788;
+  }
   /* Keep the left edge neutral and tint the rule toward the priority number. */
   [data-time]:not([data-priority]) > .task-line::after {
     background-image: linear-gradient(to right, transparent 5%, rgb(125 211 252 / 45%));
@@ -251,6 +260,7 @@
       pointer-events: none;
     }
     .focused-task .row-actions { --surface: #45205f; }
+    .next-task .row-actions { --surface: #542324; }
     [data-subtask] .row-actions { --surface: #111; }
     [data-subtask] .row-actions button { margin-top: 0; }
     .row-actions .task-indicators {

@@ -1,5 +1,5 @@
 import { redis } from "@/lib/redis";
-import { FOCUS_KEY, withState } from "@/lib/task-store";
+import { readPins, withState } from "@/lib/task-store";
 import { displayTodos } from "@/lib/task-state";
 import { addDays, formatDateKey } from "@/lib/utils";
 import type { Todo } from "@/lib/types";
@@ -23,13 +23,13 @@ async function readSources(sources: string[], include: (todo: Todo) => boolean, 
   if (!ids.length) return page([], offset);
   const pipe = redis.pipeline();
   for (const id of ids) pipe.hgetall("todo:" + id);
-  const [raw, focus] = await Promise.all([pipe.exec(), redis.get<string>(FOCUS_KEY)]);
+  const [raw, pins] = await Promise.all([pipe.exec(), readPins()]);
   const rows = raw as (Todo | null)[];
   let position = 0;
   const tasks = groups.flatMap((group, i) => {
     const local = rows.slice(position, position + group.length);
     position += group.length;
-    return displayTodos(local.flatMap(t => t ? [withState(t, focus)] : []))
+    return displayTodos(local.flatMap(t => t ? [withState(t, pins)] : []))
       .filter(include).map(t => ({ ...t, source: sources[i] }));
   });
   return page(tasks, offset);

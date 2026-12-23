@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayTodos, parseTitle, titleChanges } from "@/lib/task-state";
+import { applyOptions, displayTodos, parseTitle, titleChanges } from "@/lib/task-state";
 import type { Todo } from "@/lib/types";
 
 const task = (text: string, extra: Partial<Todo> = {}): Todo => ({
@@ -26,7 +26,7 @@ describe("task title shortcuts", () => {
   });
 });
 
-it("lifts only focus across headings and preserves manual order within priorities", () => {
+it("lifts focus across headings and preserves manual order within priorities", () => {
   const rows = [task("A"), task("B", { priority: 2 }), task("# Home"), task("C", { priority: 3, focused: true }),
     task("D"), task("E", { priority: 1 }), task("F", { priority: 1 })];
   expect(displayTodos(rows).map(t => t.id)).toEqual(["C", "B", "A", "# Home", "E", "F", "D"]);
@@ -74,4 +74,36 @@ it("treats !fun as a replaceable priority independent of focus", () => {
   for (const text of ["# Ideas !fun", "So!fun", "Try !funny", "`!fun`", "[try !fun](url)", "![try !fun here](url)"]) {
     expect(parseTitle(text)).toEqual({ text });
   }
+});
+
+it("takes the last now or next marker without changing priority", () => {
+  expect(parseTitle("Send !now the draft !NEXT !fun")).toEqual({text:"Send the draft", next:true, priority:"fun"});
+  expect(parseTitle("Send !next the draft !now")).toEqual({text:"Send the draft", focused:true});
+  for (const text of ["# Ideas !next", "Try !nextdoor", "`!next`", "[read !next](url)"]) {
+    expect(parseTitle(text)).toEqual({text});
+  }
+});
+
+it("lets the mobile picker override a typed pin while keeping priority", () => {
+  expect(applyOptions(parseTitle("Cook !fun !now"), {next:true})).toEqual({
+    text:"Cook", priority:"fun", focused:false, next:true,
+  });
+  expect(applyOptions(parseTitle("Cook !next"), {focused:true})).toEqual({
+    text:"Cook", focused:true, next:false,
+  });
+});
+
+it("pins next below now across sections, including timed tasks, in either saved order", () => {
+  const now = task("Now", {focused:true});
+  const upcoming = task("Next", {next:true, priority:5, time:"22:00"});
+  const urgent = task("Urgent", {priority:1});
+  const heading = task("# Home");
+  for (const pins of [[now, upcoming], [upcoming, now]]) {
+    expect(displayTodos([urgent, heading, ...pins])).toEqual([now, upcoming, urgent, heading]);
+  }
+  now.completed = true;
+  expect(displayTodos([urgent, heading, upcoming, now])).toEqual([upcoming, urgent, heading, now]);
+  expect(upcoming.focused).toBeFalsy();
+  upcoming.completed = true;
+  expect(displayTodos([urgent, heading, upcoming, now])).toEqual([urgent, heading, upcoming, now]);
 });

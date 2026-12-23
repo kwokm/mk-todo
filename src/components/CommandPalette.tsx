@@ -339,6 +339,7 @@ function PaletteBody({
           className={cn(
             "min-w-0 flex-1 truncate text-sm text-white/90",
             item.kind === "todo" && item.result.focused && "font-bold text-purple-300",
+            item.kind === "todo" && item.result.next && "font-medium text-[#ff8788]",
             done && "text-muted-foreground line-through"
           )}
         >

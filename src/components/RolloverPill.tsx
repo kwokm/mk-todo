@@ -288,6 +288,7 @@ export function RolloverPill({ todayKey }: { todayKey: string }) {
                         className={cn(
                           "min-w-0 flex-1 break-words py-3 text-sm leading-5 text-white/90",
                           todo.focused && !done && "font-bold text-purple-300",
+                          todo.next && !done && "font-medium text-[#ff8788]",
                           done && "text-muted-foreground line-through"
                         )}
                       >

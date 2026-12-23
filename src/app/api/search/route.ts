@@ -1,4 +1,4 @@
-import { FOCUS_KEY, withState } from "@/lib/task-store";
+import { readPins, withState } from "@/lib/task-store";
 import { NextResponse } from "next/server";
 import { redis } from "@/lib/redis";
 import type { Tab, Todo, TodoList } from "@/lib/types";
@@ -50,8 +50,8 @@ export async function GET(req: Request) {
   for (const { id } of located) {
     todosPipeline.hgetall(`todo:${id}`);
   }
-  const [raw, focus] = await Promise.all([todosPipeline.exec(), redis.get<string>(FOCUS_KEY)]);
-  const hashes = (raw as unknown as (Todo | null)[]).map(t => t && withState(t, focus));
+  const [raw, pins] = await Promise.all([todosPipeline.exec(), readPins()]);
+  const hashes = (raw as unknown as (Todo | null)[]).map(t => t && withState(t, pins));
 
   const matches = located
     .map(({ source }, i) => (hashes[i] ? { ...hashes[i]!, source } : null))

@@ -1,5 +1,5 @@
 import { activityLua } from "./task-events";
-import { FOCUS_KEY } from "./task-store";
+import { FOCUS_KEY, NEXT_KEY } from "./task-store";
 import { redis } from "@/lib/redis";
 
 // Give a six-second toast time to be paused by hover, focus or a slow network.
@@ -16,14 +16,16 @@ export async function deleteWithUndo(source: string, id: string) {
     if #fields == 0 then return 0 end
     local saved = {source = KEYS[1], id = ARGV[1], score = score, fields = fields}
     saved.focused = redis.call("GET", KEYS[4]) == ARGV[1]
+    saved.next = redis.call("GET", KEYS[5]) == ARGV[1]
     redis.call("SET", KEYS[3], cjson.encode(saved), "EX", ARGV[2])
     if saved.focused then redis.call("DEL", KEYS[4]) end
+    if saved.next then redis.call("DEL", KEYS[5]) end
     redis.call("ZREM", KEYS[1], ARGV[1])
     redis.call("DEL", KEYS[2])
     record(ARGV[1], "deleted", KEYS[1], ARGV[3], ARGV[4])
     return 1
     `,
-    [source, `todo:${id}`, `undo:${token}`, FOCUS_KEY],
+    [source, `todo:${id}`, `undo:${token}`, FOCUS_KEY, NEXT_KEY],
     [id, TTL, new Date().toISOString(), String(Date.now())]
   );
   return deleted ? token : undefined;
@@ -89,6 +91,7 @@ export function undoChange(token: string) {
         redis.call("HSET", key, unpack(saved.fields))
         redis.call("ZADD", saved.source, saved.score, saved.id)
         if saved.focused then redis.call("SET", KEYS[2], saved.id, "NX") end
+        if saved.next then redis.call("SET", KEYS[3], saved.id, "NX") end
         record(saved.id, "restored", saved.source, ARGV[1], ARGV[2])
         restored = 1
       end
@@ -109,7 +112,7 @@ export function undoChange(token: string) {
     redis.call("DEL", KEYS[1])
     return restored
     `,
-    [`undo:${token}`, FOCUS_KEY],
+    [`undo:${token}`, FOCUS_KEY, NEXT_KEY],
     [new Date().toISOString(), String(Date.now())]
   );
 }

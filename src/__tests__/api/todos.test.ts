@@ -4,6 +4,7 @@ const { mockRedis } = vi.hoisted(() => ({
   mockRedis: {
     eval: vi.fn(),
     get: vi.fn(),
+    mget: vi.fn().mockResolvedValue([null, null]),
     set: vi.fn(),
     del: vi.fn(),
     hgetall: vi.fn(),
@@ -39,6 +40,7 @@ function createPipeline() {
 function resetMocks() {
   vi.clearAllMocks();
   mockRedis.zrange.mockResolvedValue([]);
+  mockRedis.mget.mockResolvedValue([null, null]);
   mockRedis.pipeline.mockImplementation(() => createPipeline());
 }
 
@@ -258,7 +260,7 @@ describe("DELETE /api/todos/:id", () => {
     const data = await res.json();
     expect(data.undo).toEqual(expect.any(String));
     expect(mockRedis.eval).toHaveBeenCalledWith(
-      expect.any(String), ["day:2025-01-15", "todo:t1", `undo:${data.undo}`, "task-focus"], ["t1", "120", expect.any(String), expect.any(String)]
+      expect.any(String), ["day:2025-01-15", "todo:t1", `undo:${data.undo}`, "task-focus", "task-next"], ["t1", "120", expect.any(String), expect.any(String)]
     );
     expect(data.success).toBe(true);
   });
@@ -434,7 +436,7 @@ it("does not check off a task from a stale rollover preview after it moved", asy
   expect(mockRedis.hset).not.toHaveBeenCalled();
 });
 
-it.each([{priority: 0}, {priority: 6}, {priority: "1"}, {focused: "yes"}, {text: "!1 !now"}, {text: "# Title", focused: true}])(
+it.each([{priority: 0}, {priority: 6}, {priority: "1"}, {focused: "yes"}, {next: "yes"}, {next:true,completed:true}, {text:"!next"}, {text: "!1 !now"}, {text: "# Title", focused: true}])(
   "rejects invalid state without writing (%o)", async (extra) => {
     resetMocks();
     const res = await postDayTodo(new Request("http://localhost", {
@@ -454,16 +456,16 @@ it("parses priority in named lists and returns normalized state", async () => {
   expect(await res.json()).toMatchObject({ text: "Write tests", priority: 2, focused: false });
 });
 
-it("exposes global focus and priority order without changing the stored order", async () => {
+it("exposes global focus, next and priority order without changing the stored order", async () => {
   resetMocks();
   mockRedis.zrange.mockResolvedValue(["a", "b", "c"]);
-  mockRedis.get.mockResolvedValue("c");
+  mockRedis.mget.mockResolvedValue(["c", "a"]);
   mockRedis.pipeline.mockReturnValue({...createPipeline(), exec: async () => [
     {id: "a", text: "A"}, {id: "b", text: "B", priority: 1}, {id: "c", text: "C"},
   ]});
   const ctx = {params: Promise.resolve({date:"2026-12-17"})};
   const { todos } = await (await getDayTodos(new Request("http://localhost"), ctx)).json();
-  expect(todos).toMatchObject([{id:"c", focused:true}, {id:"b", priority:1}, {id:"a", priority:null}]);
+  expect(todos).toMatchObject([{id:"c", focused:true}, {id:"a", next:true, priority:null}, {id:"b", priority:1}]);
   const manual = await (await getDayTodos(new Request("http://localhost?order=manual"), ctx)).json();
   expect(manual.todos.map((t: {id:string}) => t.id)).toEqual(["a","b","c"]);
 });
@@ -471,7 +473,6 @@ it("exposes global focus and priority order without changing the stored order", 
 it("keeps a numeric title usable after extracting its priority", async () => {
   resetMocks();
   mockRedis.zrange.mockResolvedValue(["a"]);
-  mockRedis.get.mockResolvedValue(null);
   mockRedis.pipeline.mockReturnValue({...createPipeline(), exec: async () => [
     {id: "a", text: 2027, priority: 2},
   ]});

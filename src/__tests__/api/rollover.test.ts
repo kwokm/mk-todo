@@ -3,6 +3,7 @@ import { vi, describe, it, expect, beforeEach } from "vitest";
 const { mockRedis } = vi.hoisted(() => ({
   mockRedis: {
     get: vi.fn(),
+    mget: vi.fn().mockResolvedValue([null, null]),
     eval: vi.fn(),
     pipeline: vi.fn(),
   },
@@ -43,6 +44,7 @@ describe("GET /api/todos/rollover", () => {
     const idsPerDay = Array(14).fill([]);
     idsPerDay[13] = ["t1", "t2", "t3"]; // most recent past day (2026-08-05)
 
+    mockRedis.mget.mockResolvedValueOnce([null, "t1"]);
     const hashes = [
       { id: "t1", text: "unfinished", completed: false, createdAt: "x", updatedAt: "x" },
       { id: "t2", text: "done", completed: true, createdAt: "x", updatedAt: "x" },
@@ -58,7 +60,7 @@ describe("GET /api/todos/rollover", () => {
     );
     const data = await res.json();
     expect(data.todos).toHaveLength(1);
-    expect(data.todos[0].id).toBe("t1");
+    expect(data.todos[0]).toMatchObject({id:"t1", next:true, focused:false});
     expect(data.todos[0].fromSource).toBe("day:2026-08-05");
   });
 });

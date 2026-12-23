@@ -189,6 +189,7 @@ describe("priority and focus", () => {
     const trigger = screen.getByRole("button", { name: /priority and focus/i });
     await userEvent.click(trigger);
     expect(screen.getByText("!now")).toBeVisible();
+    expect(screen.getByText("!next")).toBeVisible();
     await userEvent.click(screen.getByRole("button", {name:/Urgent/}));
     expect(onUpdate).toHaveBeenCalledWith("t1", {priority:1});
     await userEvent.click(trigger);
@@ -203,6 +204,7 @@ describe("priority and focus", () => {
     expect(await screen.findByText("High")).toBeVisible();
     expect(screen.getByRole("option", {name:/Personal enrichment.*!fun/})).toBeVisible();
     expect(screen.getByText("!now")).toBeVisible();
+    expect(screen.getByText("!next")).toBeVisible();
   });
 });
 
@@ -253,4 +255,13 @@ it("shows the Sunset star and allows clearing personal enrichment independently"
   await userEvent.click(trigger);
   await userEvent.click(screen.getByRole("button", {name:/Personal enrichment/, pressed:true}));
   expect(onUpdate).toHaveBeenCalledWith("t1", {priority:null});
+});
+
+it("keeps the priority rule on a coral row and lets the picker release next", async () => {
+  const onUpdate = vi.fn();
+  const {container} = render(<TodoItem todo={{...baseTodo, next:true, priority:2}} onUpdate={onUpdate} onDelete={vi.fn()} />);
+  expect(container.querySelector('[data-next="true"][data-priority="2"] .next-task')).toBeVisible();
+  await userEvent.click(screen.getByRole("button",{name:/Priority and focus, priority 2, up next/}));
+  await userEvent.click(screen.getByRole("button",{name:/!next/, pressed:true}));
+  expect(onUpdate).toHaveBeenCalledWith("t1",{next:false});
 });

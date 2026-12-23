@@ -9,6 +9,13 @@ import { activityLua } from "./task-events";
 import { generateId } from "./utils";
 
 export const FOCUS_KEY = "task-focus";
+export const NEXT_KEY = "task-next";
+
+// Read both global pins together so a promotion never produces a split view.
+type Pins = [focused: string | null, next: string | null];
+export function readPins() {
+  return redis.mget<Pins>(FOCUS_KEY, NEXT_KEY);
+}
 
 function validDay(value: string) {
   return typeof value === "string" && isValidDateKey(value) && !!searchDate(value);
@@ -16,12 +23,14 @@ function validDay(value: string) {
 
 export function taskChanges(input: TaskChanges, today = calendarToday("America/Los_Angeles")): TaskChanges | null {
   if (!input || typeof input !== "object") return null;
-  const { text, priority, focused, completed, notes, checklist } = input;
+  const { text, priority, focused, next, completed, notes, checklist } = input;
   if (notes !== undefined && !isValidNotes(notes)) return null;
   if (checklist !== undefined && !isValidChecklist(checklist)) return null;
   if (text !== undefined && !isValidText(text)) return null;
   if (priority != null && !priorities.some(p => p.level === priority)) return null;
   if (focused !== undefined && typeof focused !== "boolean") return null;
+  if (next !== undefined && typeof next !== "boolean") return null;
+  if (focused && next) return null;
   if (completed !== undefined && typeof completed !== "boolean") return null;
   const changes: TaskChanges = text === undefined ? {} : parseTitle(text, today);
   const { time, noteDate, destination } = input;
@@ -38,20 +47,26 @@ export function taskChanges(input: TaskChanges, today = calendarToday("America/L
   if (notes !== undefined) changes.notes = notes;
   if (checklist !== undefined) changes.checklist = checklist;
   if (priority !== undefined) changes.priority = priority;
+  if (focused) delete changes.next;
+  if (next) delete changes.focused;
   if (focused !== undefined) changes.focused = focused;
+  if (next !== undefined) changes.next = next;
   if (completed !== undefined) changes.completed = completed;
-  if (changes.text?.startsWith("# ") && (changes.priority || changes.focused || changes.time)) return null;
-  if (changes.completed && changes.focused) return null;
+  if (changes.text?.startsWith("# ") && (changes.priority || changes.focused || changes.next || changes.time)) return null;
+  if (changes.completed && (changes.focused || changes.next)) return null;
   return Object.keys(changes).length ? changes : null;
 }
 
-/** Focus lives in one pointer, so switching tasks never needs two hash edits. */
-export function withState(raw: object, focus: string | null): Todo {
+export function withState(raw: object, [focus, next]: Pins): Todo {
   const todo = readTodo({ ...raw });
   // The Redis client decodes JSON-looking hash fields, including plain
   // numbers such as the remaining title after "2027 !2" is parsed.
   const text = typeof todo.text === "string" ? todo.text : JSON.stringify(todo.text) ?? "";
-  return { ...todo, text, priority: todo.priority ?? null, focused: !todo.completed && focus === todo.id };
+  return {
+    ...todo, text, priority: todo.priority ?? null,
+    focused: !todo.completed && focus === todo.id,
+    next: !todo.completed && next === todo.id,
+  };
 }
 
 export async function readTasks(source: string, req: Request) {
@@ -59,8 +74,8 @@ export async function readTasks(source: string, req: Request) {
   if (!ids.length) return [];
   const pipe = redis.pipeline();
   for (const id of ids) pipe.hgetall(`todo:${id}`);
-  const [rows, focus] = await Promise.all([pipe.exec(), redis.get<string>(FOCUS_KEY)]);
-  const tasks = (rows as unknown as (Todo | null)[]).flatMap(t => t ? [withState(t, focus)] : []);
+  const [rows, pins] = await Promise.all([pipe.exec(), readPins()]);
+  const tasks = (rows as unknown as (Todo | null)[]).flatMap(t => t ? [withState(t, pins)] : []);
   return new URL(req.url).searchParams.get("order") === "manual" ? tasks : displayTodos(tasks);
 }
 
@@ -77,7 +92,7 @@ export async function knownDestination(source: string) {
 }
 
 export function prepareTask(source: string, changes: TaskChanges) {
-  const { text, priority, focused, time, noteDate } = changes;
+  const { text, priority, focused, next, time, noteDate } = changes;
   const { set } = detailsWrites(changes);
   const destination = changes.destination ?? source;
   const now = new Date().toISOString();
@@ -86,7 +101,7 @@ export function prepareTask(source: string, changes: TaskChanges) {
     ...(priority && { priority }), ...(time && { time }),
     ...(noteDate && { noteDate }),
   };
-  return { row, destination, focused: !!focused };
+  return { row, destination, focused: !!focused, next: !!next };
 }
 
 // One script for single and batch writes. Assign consecutive scores so pasted
@@ -104,12 +119,13 @@ export async function insertTasks(tasks: ReturnType<typeof prepareTask>[]) {
       score = math.max(score, tonumber(tail[2] or 0) + 1)
       redis.call("ZADD", task.destination, score, row.id)
       if task.focused then redis.call("SET", KEYS[1], row.id) end
+      if task.next then redis.call("SET", KEYS[2], row.id) end
       record(row.id, "created", task.destination, row.createdAt, ARGV[2])
     end
     return 1
-  `, [FOCUS_KEY], [JSON.stringify(tasks), String(Date.now())]);
-  return tasks.map(({row, destination, focused}) => ({
-    ...withState(row, focused ? row.id : null), destination,
+  `, [FOCUS_KEY, NEXT_KEY], [JSON.stringify(tasks), String(Date.now())]);
+  return tasks.map(({row, destination, focused, next}) => ({
+    ...withState(row, [focused ? row.id : null, next ? row.id : null]), destination,
   }));
 }
 
@@ -164,7 +180,7 @@ export async function updateTask(id: string, changes: TaskChanges, options: Upda
 
   const result = await redis.eval<string[], Todo | number>(
     `${activityLua}
-    local key, focus, source = KEYS[1], KEYS[2], KEYS[3]
+    local key, focus, upcoming, source = KEYS[1], KEYS[2], KEYS[3], KEYS[4]
     local id, raw, now, score = unpack(ARGV)
     local old = redis.call("HGET", key, "text")
     if not old then return -1 end
@@ -176,8 +192,9 @@ export async function updateTask(id: string, changes: TaskChanges, options: Upda
     local wasDone = redis.call("HGET", key, "completed") == "true"
     local done = patch.completed
     if done == nil then done = wasDone end
-    if (patch.focused and done) or (heading and (patch.focused or (patch.priority and patch.priority ~= 0)
-      or (patch.time and patch.time ~= ""))) then return -2 end
+    if (patch.focused or patch.next) and (done or heading) then return -2 end
+    if heading and ((patch.priority and patch.priority ~= 0)
+      or (patch.time and patch.time ~= "")) then return -2 end
     if patch.subtask then
       local items = cjson.decode(redis.call("HGET", key, "checklist") or "[]")
       local found = false
@@ -191,14 +208,21 @@ export async function updateTask(id: string, changes: TaskChanges, options: Upda
       if not found then return 0 end
       patch.checklist = cjson.encode(items)
     end
-    local active = redis.call("GET", focus) == id
-    if done or heading or patch.focused == false then
-      if active then redis.call("DEL", focus) end
-      active = false
-    elseif patch.focused then
-      redis.call("SET", focus, id)
-      active = true
+    -- A pin can replace another task, but only its owner can release it.
+    local function pin(slot, requested, other)
+      if requested then
+        redis.call("SET", slot, id)
+        return true
+      end
+      if redis.call("GET", slot) ~= id then return false end
+      if done or heading or other or requested == false then
+        redis.call("DEL", slot)
+        return false
+      end
+      return true
     end
+    local active = pin(focus, patch.focused, patch.next)
+    local isNext = pin(upcoming, patch.next, patch.focused)
     local destination = patch.destination or source
     local moved = destination and destination ~= source
     if moved then
@@ -224,13 +248,13 @@ export async function updateTask(id: string, changes: TaskChanges, options: Upda
       record(id, "edited", destination, now, score)
     end
     local fields = redis.call("HGETALL", key)
-    local row = {focused=active, destination=destination}
+    local row = {focused=active, next=isNext, destination=destination}
     for i=1,#fields,2 do row[fields[i]]=fields[i+1] end
     row.completed = done
     if row.priority ~= "fun" then row.priority = tonumber(row.priority) end
     return cjson.encode(row)
     `,
-    [`todo:${id}`, FOCUS_KEY, ...(source ? [source] : [])],
+    [`todo:${id}`, FOCUS_KEY, NEXT_KEY, ...(source ? [source] : [])],
     [id, JSON.stringify(patch), now.toISOString(), String(now.getTime())]
   );
   if (result === -1) return Response.json({ error: "Todo not found" }, { status: 404 });

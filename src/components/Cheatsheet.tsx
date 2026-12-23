@@ -54,6 +54,10 @@ function Guide() {
           Pin one task to the top of its column
           <span className="text-purple-300">!now</span>
         </div>
+        <div className="flex min-h-8 items-center justify-between">
+          Pin one task below the current focus
+          <span className="text-[#ff8788]">!next</span>
+        </div>
         {priorities.map(({ level, label, shortcut }) => (
           <div className="flex min-h-8 items-center justify-between" key={level}>
             {label}

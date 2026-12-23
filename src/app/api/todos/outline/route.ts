@@ -1,6 +1,6 @@
 import { CHECKLIST_MAX_ITEMS, isValidChecklistText } from "@/lib/details";
 import { redis } from "@/lib/redis";
-import { FOCUS_KEY } from "@/lib/task-store";
+import { FOCUS_KEY, NEXT_KEY } from "@/lib/task-store";
 import { generateId } from "@/lib/utils";
 import { isValidId, isValidSourceKey } from "@/lib/validation";
 
@@ -36,7 +36,8 @@ export async function POST(req: Request) {
     if action == "indent" then
       if index or not redis.call("ZSCORE", source, id) or
          redis.call("HGET", task, "text") ~= original or string.sub(original, 1, 2) == "# " then return 0 end
-      if redis.call("GET", focus) == id or redis.call("HGET", task, "priority") or
+      if redis.call("GET", focus) == id or redis.call("GET", KEYS[5]) == id or
+         redis.call("HGET", task, "priority") or
          redis.call("HGET", task, "time") or
          redis.call("HGET", task, "noteDate") or redis.call("HGET", task, "notes") or redis.call("HGET", task, "checklist") then return -1 end
       if #list >= tonumber(ARGV[8]) then return -2 end
@@ -60,7 +61,7 @@ export async function POST(req: Request) {
     end
     return 1
     `,
-    [source, `todo:${parentId}`, `todo:${taskId}`, FOCUS_KEY],
+    [source, `todo:${parentId}`, `todo:${taskId}`, FOCUS_KEY, NEXT_KEY],
     [action, parentId, id, taskId, originalText, text.trim(), new Date().toISOString(), String(CHECKLIST_MAX_ITEMS)]
   );
   if (result !== 1) {
