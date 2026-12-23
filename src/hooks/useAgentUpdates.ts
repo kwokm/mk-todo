@@ -15,7 +15,7 @@ export function useAgentUpdates() {
     function apply() {
       if (!pending || document.hidden || client.isMutating() || isEditingTask()) return;
       pending = false;
-      for (const name of ["dayTodos", "listTodos", "search", "rollover", "daily-notes"]) {
+      for (const name of ["tabs", "dayTodos", "listTodos", "search", "rollover", "daily-notes"]) {
         void client.invalidateQueries({ queryKey: [name] });
       }
       window.dispatchEvent(new Event("mk:agent-update"));

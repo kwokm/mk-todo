@@ -30,7 +30,7 @@ afterEach(async () => { await client.close(); });
 it("exposes daily notes alongside task and destination tools", async () => {
   expect((await client.listTools()).tools.map(t => t.name).sort()).toEqual([
     "add_task", "add_tasks", "append_note", "edit_daily_notes", "edit_subtask", "edit_task", "get_daily_notes",
-    "list_destinations", "list_note_tasks", "list_tasks", "list_unfinished", "move_task", "search_notes", "search_tasks", "task_history",
+    "list_destinations", "list_note_tasks", "list_tasks", "list_unfinished", "move_task", "reorder_tabs", "search_notes", "search_tasks", "task_history",
   ]);
 });
 
@@ -259,4 +259,18 @@ it("supports next in structured writes, validates both pins, and preserves prior
   vi.mocked(redis.eval).mockResolvedValueOnce({id:"a", next:false});
   expect((await call("edit_task",{id:"a",next:false})).isError).toBe(false);
   expect(JSON.parse(String(vi.mocked(redis.eval).mock.calls.at(-1)![2]![1]))).toEqual({next:false});
+});
+
+it("exposes category IDs, including empty tabs, and reorders them without editing lists", async () => {
+  const tabs = [{id:"a",name:"Ideas"}, {id:"b",name:"Plans"}];
+  vi.mocked(redis.get).mockImplementation(async key => key === "tabs" ? tabs : []);
+  const result = await call("list_destinations");
+  expect(JSON.parse((result.content as { text: string }[])[0].text).tabs).toEqual(tabs.map(tab => ({ ...tab, lists: [] })));
+  vi.mocked(redis.eval).mockResolvedValueOnce(1);
+  expect((await call("reorder_tabs", {tabIds:["b","a"]})).isError).toBeFalsy();
+  expect(redis.eval).toHaveBeenCalledWith(expect.any(String), ["tabs"], ["b","a"]);
+  expect(redis.set).toHaveBeenCalledWith("agent-revision", expect.any(String));
+  vi.mocked(redis.eval).mockResolvedValueOnce(0);
+  expect((await call("reorder_tabs", {tabIds:["a"]})).isError).toBe(true);
+  expect(redis.set).toHaveBeenCalledTimes(1);
 });

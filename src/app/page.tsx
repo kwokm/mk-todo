@@ -19,6 +19,7 @@ import { GlobalShortcuts } from "@/components/GlobalShortcuts";
 import { CommandPalette } from "@/components/CommandPalette";
 import {
   useTabs,
+  useReorderTabs,
   useCreateTab,
   useUpdateTab,
   useDeleteTab,
@@ -59,6 +60,7 @@ export default function Home() {
       opener?.focus({ preventScroll: true });
     });
   }
+  const reorderTabs = useReorderTabs();
   const createTab = useCreateTab();
   const updateTab = useUpdateTab();
   const deleteTab = useDeleteTab();
@@ -74,7 +76,9 @@ export default function Home() {
     return () => window.removeEventListener("calendar-swipe", handleSwipe);
   }, [navigate]);
 
-  const resolvedActiveTabId = activeTabId || tabs[0]?.id || "";
+  // Remember the initially displayed category even before the first click.
+  const resolvedActiveTabId = tabs.some(tab => tab.id === activeTabId) ? activeTabId : tabs[0]?.id ?? "";
+  if (tabs.length && activeTabId !== resolvedActiveTabId) setActiveTabId(resolvedActiveTabId);
 
   // Bring a tab's lists into view; on mobile they live in the sheet,
   // which may be collapsed.
@@ -140,6 +144,7 @@ export default function Home() {
                   tabs={tabs}
                   activeTabId={resolvedActiveTabId}
                   onSelectTab={setActiveTabId}
+                  onReorderTabs={reorderTabs.mutate}
                   onCreateTab={() => createTab.mutate({ name: "New Tab" })}
                   onUpdateTab={(tabId, name) => updateTab.mutate({ tabId, name })}
                   onDeleteTab={(tabId) => deleteTab.mutate({ tabId })}
@@ -161,6 +166,7 @@ export default function Home() {
               tabs={tabs}
               activeTabId={resolvedActiveTabId}
               onSelectTab={setActiveTabId}
+              onReorderTabs={reorderTabs.mutate}
               onCreateTab={() => createTab.mutate({ name: "New Tab" })}
               onUpdateTab={(tabId, name) => updateTab.mutate({ tabId, name })}
               onDeleteTab={(tabId) => deleteTab.mutate({ tabId })}

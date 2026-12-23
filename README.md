@@ -35,6 +35,7 @@ Completed tasks start collapsed in each section. Select the count to expand them
 ### Tabbed Lists
 - Organize todos into named tabs, each containing multiple lists
 - Create, rename (double-click), and delete tabs with a confirmation dialog
+- Drag a category tab left or right to change its position. On touch screens, hold first to drag or swipe to scroll. With a tab focused, press Alt/Option + ← or →. The order syncs across devices.
 - Lists within a tab are displayed as side-by-side notebook columns on desktop and stacked vertically on mobile
 
 ### Daily notes
@@ -132,7 +133,8 @@ Install the app's development dependencies with `bun install --frozen-lockfile -
 
 | Tool | Example arguments | Behavior |
 | --- | --- | --- |
-| `list_destinations` | `{}` | Returns local today, tabs, list keys, task options, `currentFocus` and `currentNext`. |
+| `reorder_tabs` | `{"tabIds":["planning","underlying","thoughts"]}` | Read `list_destinations` first. Supply every current category ID once in the desired order. Lists and tasks stay in their categories. |
+| `list_destinations` | `{}` | Returns local today, tabs with IDs in left-to-right order, list keys, task options, `currentFocus` and `currentNext`. |
 | `list_tasks` | `{"destination":"tomorrow"}` | Reads the day or list in display order. |
 | `search_tasks` | `{"query":"dentist"}` | Finds up to 20 matches across days and lists. Use at least two characters. |
 | `add_task` | `{"text":"Book dentist","destination":"2027-01-19","priority":2}` | Appends a task and returns its ID. |

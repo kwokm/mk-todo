@@ -1,4 +1,5 @@
-import { notifyClients } from "./notify";
+import { reorderTabs } from "@/lib/reorder-tabs";
+import { notifyClients } from "@/lib/notify";
 import { registerNotes } from "./notes";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -115,9 +116,9 @@ async function result(run: () => Promise<Response>, changed = false) {
 }
 
 export function createServer(timeZone?: string) {
-  const server = new McpServer({ name: "mk-todo", version: "1.4.0" });
+  const server = new McpServer({ name: "mk-todo", version: "1.5.0" });
   server.registerTool("list_destinations", {
-    description: "Get today's date, tabs and list keys (including empty lists), task options and the global !now and !next tasks.",
+    description: "Get today's date, tab IDs in left-to-right order and list keys (including empty lists), task options and the global !now and !next tasks.",
     inputSchema: z.object({}).strict(), annotations: read,
   }, () => result(async () => {
     const tabs = (await redis.get<Tab[]>("tabs")) ?? [];
@@ -143,11 +144,19 @@ export function createServer(timeZone?: string) {
       today: formatDateKey(calendarToday(timeZone)),
       timeZone: timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       tabs: await Promise.all(tabs.map(async tab => ({
-        name: tab.name,
+        id: tab.id, name: tab.name,
         lists: (await listsFor(tab.id)).map(l => ({ name: l.name, destination: `list:${tab.id}:${l.id}` })),
       }))),
     });
   }));
+
+  server.registerTool("reorder_tabs", {
+    description: "Reorder the bottom panel categories from left to right. Read list_destinations first. Keeps the selected category, lists and tasks intact.",
+    inputSchema: z.object({
+      tabIds: z.array(z.string().refine(isValidId)).min(1).describe("Every tab ID exactly once, in the new order."),
+    }).strict(),
+    annotations: { ...write, idempotentHint: true },
+  }, ({ tabIds }) => result(() => reorderTabs(tabIds), true));
 
   server.registerTool("list_tasks", {
     description: "Read a day or list in display order with IDs, completion, priority, focus, notes and subtasks. Focus first, then !next, then priorities within each heading. Timed reminders follow untimed tasks chronologically. Each section ends with completed tasks, most recently checked first.",

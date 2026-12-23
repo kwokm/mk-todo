@@ -9,11 +9,25 @@ const mockTabs: Tab[] = [
 ];
 
 describe("TabBar", () => {
+  it("moves a focused category without selecting it or wrapping past an edge", async () => {
+    const onReorderTabs = vi.fn();
+    const onSelectTab = vi.fn();
+    render(<TabBar tabs={mockTabs} activeTabId="t1" onReorderTabs={onReorderTabs}
+      onSelectTab={onSelectTab} onCreateTab={vi.fn()} onUpdateTab={vi.fn()} onDeleteTab={vi.fn()} />);
+    const personal = screen.getByRole("button", { name: "PERSONAL" });
+    personal.focus();
+    await userEvent.keyboard("{Alt>}{ArrowRight}{ArrowLeft}{/Alt}");
+    expect(onReorderTabs).toHaveBeenCalledExactlyOnceWith(["t2", "t1"]);
+    expect(onSelectTab).not.toHaveBeenCalled();
+    expect(personal).toHaveFocus();
+  });
+
   it("renders all tabs", () => {
     render(
       <TabBar
         tabs={mockTabs}
         activeTabId="t1"
+        onReorderTabs={vi.fn()}
         onSelectTab={vi.fn()}
         onCreateTab={vi.fn()}
         onUpdateTab={vi.fn()}
@@ -30,6 +44,7 @@ describe("TabBar", () => {
       <TabBar
         tabs={mockTabs}
         activeTabId="t1"
+        onReorderTabs={vi.fn()}
         onSelectTab={onSelectTab}
         onCreateTab={vi.fn()}
         onUpdateTab={vi.fn()}
@@ -46,6 +61,7 @@ describe("TabBar", () => {
       <TabBar
         tabs={mockTabs}
         activeTabId="t1"
+        onReorderTabs={vi.fn()}
         onSelectTab={vi.fn()}
         onCreateTab={onCreateTab}
         onUpdateTab={vi.fn()}
@@ -61,6 +77,7 @@ describe("TabBar", () => {
       <TabBar
         tabs={mockTabs}
         activeTabId="t1"
+        onReorderTabs={vi.fn()}
         onSelectTab={vi.fn()}
         onCreateTab={vi.fn()}
         onUpdateTab={vi.fn()}
@@ -80,6 +97,7 @@ describe("TabBar", () => {
       <TabBar
         tabs={mockTabs}
         activeTabId="t1"
+        onReorderTabs={vi.fn()}
         onSelectTab={vi.fn()}
         onCreateTab={vi.fn()}
         onUpdateTab={vi.fn()}
@@ -101,6 +119,7 @@ describe("TabBar", () => {
       <TabBar
         tabs={mockTabs}
         activeTabId="t1"
+        onReorderTabs={vi.fn()}
         onSelectTab={vi.fn()}
         onCreateTab={vi.fn()}
         onUpdateTab={vi.fn()}
@@ -121,6 +140,7 @@ describe("TabBar", () => {
       <TabBar
         tabs={mockTabs}
         activeTabId="t1"
+        onReorderTabs={vi.fn()}
         onSelectTab={vi.fn()}
         onCreateTab={vi.fn()}
         onUpdateTab={vi.fn()}
@@ -139,6 +159,7 @@ describe("TabBar", () => {
       <TabBar
         tabs={mockTabs}
         activeTabId="t1"
+        onReorderTabs={vi.fn()}
         onSelectTab={vi.fn()}
         onCreateTab={vi.fn()}
         onUpdateTab={onUpdateTab}
@@ -160,6 +181,7 @@ describe("TabBar", () => {
       <TabBar
         tabs={mockTabs}
         activeTabId="t1"
+        onReorderTabs={vi.fn()}
         onSelectTab={vi.fn()}
         onCreateTab={vi.fn()}
         onUpdateTab={onUpdateTab}

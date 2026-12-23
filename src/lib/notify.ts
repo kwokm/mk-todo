@@ -1,6 +1,6 @@
 import { redis } from "@/lib/redis";
 
-// Shared by stdio and hosted writes. A missed hint must never turn a
+// Shared by browser and agent writes. A missed hint must never turn a
 // successful write into an error that invites a duplicate retry.
 export async function notifyClients() {
   try {

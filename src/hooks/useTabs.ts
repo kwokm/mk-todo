@@ -19,6 +19,7 @@ export function useCreateTab() {
   const queryClient = useQueryClient();
 
   return useMutation<Tab, Error, { name: string }>({
+    scope: { id: "tabs" },
     mutationFn: async ({ name }) => {
       const res = await fetch("/api/tabs", {
         method: "POST",
@@ -41,6 +42,7 @@ export function useUpdateTab() {
   const queryClient = useQueryClient();
 
   return useMutation<Tab, Error, { tabId: string; name: string }>({
+    scope: { id: "tabs" },
     mutationFn: async ({ tabId, name }) => {
       const res = await fetch(`/api/tabs/${tabId}`, {
         method: "PATCH",
@@ -63,6 +65,7 @@ export function useDeleteTab() {
   const queryClient = useQueryClient();
 
   return useMutation<{ success: boolean }, Error, { tabId: string }>({
+    scope: { id: "tabs" },
     mutationFn: async ({ tabId }) => {
       const res = await fetch(`/api/tabs/${tabId}`, {
         method: "DELETE",
@@ -77,6 +80,42 @@ export function useDeleteTab() {
     },
     onError: () => {
       toast.error("Failed to delete tab");
+    },
+  });
+}
+
+export function useReorderTabs() {
+  const client = useQueryClient();
+  const mutationKey = ["reorderTabs"];
+  return useMutation({
+    mutationKey,
+    scope: { id: "tabs" },
+    mutationFn: async (tabIds: string[]) => {
+      const res = await fetch("/api/tabs/reorder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tabIds }),
+      });
+      if (!res.ok) throw new Error("Failed to reorder tabs");
+    },
+    onMutate: async (tabIds) => {
+      await client.cancelQueries({ queryKey: ["tabs"] });
+      const previous = client.getQueryData<Tab[]>(["tabs"]);
+      if (previous) {
+        const positions = new Map(tabIds.map((id, index) => [id, index]));
+        client.setQueryData(["tabs"], previous
+          .map(tab => ({ ...tab, sortOrder: positions.get(tab.id) ?? tab.sortOrder }))
+          .sort((a, b) => a.sortOrder - b.sortOrder));
+      }
+      return previous;
+    },
+    onError: (_error, _ids, previous) => {
+      if (client.isMutating({ mutationKey }) === 1) client.setQueryData(["tabs"], previous);
+      toast.error("Couldn’t save tab order");
+    },
+    onSettled: () => {
+      // A queued drag already has a newer optimistic order.
+      if (client.isMutating({ mutationKey }) === 1) return client.invalidateQueries({ queryKey: ["tabs"] });
     },
   });
 }

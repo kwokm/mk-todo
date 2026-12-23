@@ -10,6 +10,7 @@ const { mockRedis } = vi.hoisted(() => {
   return {
     mockRedis: {
       get: vi.fn(),
+      eval: vi.fn(),
       set: vi.fn(),
       del: vi.fn(),
       pipeline: vi.fn(() => ({ ...mockPipelineInstance })),
@@ -23,6 +24,7 @@ vi.mock("@/lib/utils", async () => {
   return { ...actual, generateId: vi.fn(() => "test-id-123") };
 });
 
+import { POST as reorder } from "@/app/api/tabs/reorder/route";
 import { GET, POST } from "@/app/api/tabs/route";
 import { PATCH, DELETE } from "@/app/api/tabs/[tabId]/route";
 
@@ -172,5 +174,22 @@ describe("DELETE /api/tabs/:tabId", () => {
       params: Promise.resolve({ tabId: "has space" }),
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("POST /api/tabs/reorder", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("rejects malformed IDs and duplicates before writing", async () => {
+    for (const tabIds of [undefined, [], ["a", "a"], ["a", null], ["a", "a:b"], "a"]) {
+      expect((await reorder(makeRequest({ tabIds }))).status).toBe(400);
+    }
+    expect(mockRedis.eval).not.toHaveBeenCalled();
+  });
+
+  it("reports a conflict for a stale category set", async () => {
+    mockRedis.eval.mockResolvedValueOnce(0);
+    expect((await reorder(makeRequest({tabIds:["b","a"]}))).status).toBe(409);
+    expect(mockRedis.set).not.toHaveBeenCalled();
   });
 });
