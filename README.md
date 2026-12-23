@@ -152,9 +152,9 @@ For `list_unfinished`, `task_history` and `list_note_tasks`, pass `nextOffset` a
 
 ### Priority and focus
 
-Type `!1` (urgent), `!2` (high), `!fun` (personal enrichment), `!3` (medium), `!4` (low), `!5` (lowest), `!now` (focus) or `!next` (up next) as separate words anywhere in a task. Click the target, number or star for the same choices. Select the checked level again to clear priority. Shortcuts disappear on save. Plain edits preserve priority, focus and next. Type another level to replace priority or `!0` to clear it. Priorities sort within headings. One focused task rises above its column until released, completed or replaced.
+Type `!1` (urgent), `!2` (high), `!fun` (personal enrichment), `!3` (medium), `!4` (low), `!5` (lowest), `!now` (focus) or `!next` (up next) as separate words anywhere in a task. Click the target, number or star for the same choices. Select any checked option again to clear it. Clearing a priority keeps the pin, and clearing a pin keeps the priority. Shortcuts disappear on save. Plain edits preserve priority, focus and next. Type another level to replace priority or `!0` to clear it. Priorities sort within headings. One focused task rises above its column until released, completed or replaced.
 
-Type `Send proofs !next` or choose **Up next** to pin a task in [Coral](./reference/decisions/task-next.md). It appears directly below `!now` in the same day or list, or first in its own column. Choosing another next task anywhere releases the old one. Choose **Clear next** to remove the pin. Pins keep the existing priority and time.
+Type `Send proofs !next` or choose **Up next** to pin a task in [Coral](./reference/decisions/task-next.md). It appears directly below `!now` in the same day or list, or first in its own column. Choosing another next task anywhere releases the old one. Choose **Up next** again to remove the pin. Pins keep the existing priority and time.
 
 Finishing `!now` leaves `!next` in Coral. Use `!now` on that task to promote it. A task can hold one pin. If you type both shortcuts, the last wins. Completing a pinned task clears its pin and reopening leaves it unpinned.
 

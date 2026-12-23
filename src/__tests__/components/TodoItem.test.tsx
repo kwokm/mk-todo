@@ -172,6 +172,26 @@ describe("TodoItem", () => {
 });
 
 describe("priority and focus", () => {
+  it.each([
+    ["focused", /Focus now.*!now/],
+    ["next", /Up next.*!next/],
+  ] as const)("keeps the %s choice in place and toggles it independently of priority", async (pin, name) => {
+    const user = userEvent.setup();
+    const onUpdate = vi.fn();
+    const todo = { ...baseTodo, priority: 2 as const };
+    const item = (active: boolean) => (
+      <TodoItem todo={{ ...todo, [pin]: active }} onUpdate={onUpdate} onDelete={vi.fn()} />
+    );
+    const { rerender } = render(item(false));
+    for (const active of [false, true]) {
+      rerender(item(active));
+      await user.click(screen.getByRole("button", { name: /Priority and focus/ }));
+      expect(screen.getByRole("button", { name: /High/, pressed: true })).toBeVisible();
+      await user.click(screen.getByRole("button", { name, pressed: active }));
+      expect(onUpdate).toHaveBeenLastCalledWith("t1", { [pin]: !active });
+    }
+  });
+
   it("edits a clean title and changes only the requested state", async () => {
     const onUpdate = vi.fn();
     render(<TodoItem todo={{...baseTodo, priority: 1, focused: true}} onUpdate={onUpdate} onDelete={vi.fn()} />);

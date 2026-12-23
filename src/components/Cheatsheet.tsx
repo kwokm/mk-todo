@@ -49,7 +49,7 @@ function Guide() {
       </Section>
 
       <Section title="Priority & focus">
-        <p className="mb-2">Type <span className="text-white">!</span> for options, as in <span className="text-white">Book flights <span style={{ color: priorityColors[2] }}>!2</span></span>. Shortcuts disappear on save. Type !0 or select the checked priority again to clear it.</p>
+        <p className="mb-2">Type <span className="text-white">!</span> for options, as in <span className="text-white">Book flights <span style={{ color: priorityColors[2] }}>!2</span></span>. Shortcuts disappear on save. Select any checked option again to clear it. Type !0 to clear priority.</p>
         <div className="flex min-h-8 items-center justify-between">
           Pin one task to the top of its column
           <span className="text-purple-300">!now</span>

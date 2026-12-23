@@ -48,13 +48,15 @@ export function PriorityMark({ priority }: { priority?: Priority | null }) {
   );
 }
 
-const focus = { label: "Focus now", shortcut: "!now", level: null };
-const upcoming = { label: "Up next", shortcut: "!next", level: null };
-const choices = [focus, upcoming, ...priorities];
+const pins = [
+  { label: "Focus now", shortcut: "!now", level: null, field: "focused" },
+  { label: "Up next", shortcut: "!next", level: null, field: "next" },
+] as const;
+const choices = [...pins, ...priorities];
 const panel = "w-64 max-w-[calc(100vw-1rem)] overflow-y-auto max-h-[var(--radix-popover-content-available-height)] border-white/15 bg-[#101010] p-1 text-white";
 const option = "flex min-h-11 w-full items-center gap-3 rounded-sm px-3 text-sm hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400";
 
-function Choice({ label, shortcut, level }: typeof choices[number]) {
+function Choice({ label, shortcut, level }: { label: string; shortcut: string; level: Priority | null }) {
   return (
     <>
       <span className="flex-1 text-left">{label}</span>
@@ -75,6 +77,23 @@ export function TaskOptions({ todo, change, toolbar }: { toolbar?: boolean; todo
     returnFocus.current = true;
     setOpen(false);
     change(changes);
+  }
+  function renderChoice(item: typeof choices[number]) {
+    const active = item.level === null ? !!todo[item.field] : todo.priority === item.level;
+    return (
+      <button key={item.shortcut} type="button" aria-pressed={active}
+        disabled={item.level === null && todo.completed}
+        title={active ? "Select again to clear" : undefined}
+        className={cn(option, "disabled:opacity-50")}
+        onClick={() => choose(item.level === null
+          ? { [item.field]: !active }
+          : { priority: active ? null : item.level })}>
+        {!active && item.shortcut === "!now"
+          ? <Target className="size-4 text-purple-300" />
+          : <Check className={cn("size-4", !active && "invisible")} />}
+        <Choice {...item} />
+      </button>
+    );
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -107,27 +126,13 @@ export function TaskOptions({ todo, change, toolbar }: { toolbar?: boolean; todo
           if (!returnFocus.current) return;
           returnFocus.current = false;
           event.preventDefault();
-          trigger.current?.focus({ preventScroll: true });
+          // The exit animation can finish after another picker has opened.
+          if (document.activeElement === document.body) trigger.current?.focus({ preventScroll: true });
         }}
         onKeyDown={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
-        <button type="button" disabled={todo.completed} aria-pressed={!!todo.focused}
-          className={cn(option, "disabled:opacity-50")} onClick={() => choose({focused: !todo.focused})}>
-          <Target className="size-4 text-purple-300" />
-          <Choice {...focus} label={todo.focused ? "Stop focusing" : "Focus now"} />
-        </button>
-        <button type="button" disabled={todo.completed} aria-pressed={!!todo.next}
-          className={cn(option, "disabled:opacity-50")} onClick={() => choose({next: !todo.next})}>
-          <Check className={cn("size-4 text-[#ff8788]", !todo.next && "invisible")} />
-          <Choice {...upcoming} label={todo.next ? "Clear next" : "Up next"} />
-        </button>
+        {pins.map(renderChoice)}
         <div className="my-1 border-t border-white/10" />
-        {priorities.map(p => (
-          <button key={p.level} type="button" aria-pressed={todo.priority === p.level}
-            className={option} onClick={() => choose({ priority: todo.priority === p.level ? null : p.level })}>
-            <Check className={cn("size-4", todo.priority !== p.level && "invisible")} />
-            <Choice {...p} />
-          </button>
-        ))}
+        {priorities.map(renderChoice)}
         <button type="button" className={option} aria-pressed={!todo.priority} onClick={() => choose({priority:null})}>
           <Check className={cn("size-4", !!todo.priority && "invisible")} />
           No priority

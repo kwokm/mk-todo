@@ -80,6 +80,56 @@ test("inline shortcuts, priority choices, clean title editing and clearing", asy
   }
 });
 
+test("reselecting a checked shortcut clears only that choice and survives reload", async ({ page, baseURL }, info) => {
+  const call = localMcp(page.request, baseURL);
+  const initial = await call("list_destinations");
+  test.skip(!!initial.currentFocus || !!initial.currentNext, "Preserve existing pins");
+  const date = "2094-10-11";
+  const marker = crypto.randomUUID().slice(0, 8);
+  const mobile = info.project.name === "mobile";
+  await page.clock.setFixedTime(new Date(date + "T12:00:00"));
+  const row = (id: string) => page.locator(`[data-todo-id="${id}"]`);
+  async function select(id: string, shortcut: string, pressed = true) {
+    await row(id).getByRole("button", { name: /Priority and focus/ }).click();
+    const choice = page.locator('[role="dialog"][data-state="open"]').getByRole("button", {
+      name: new RegExp(shortcut + "$"), pressed,
+    });
+    await expect(choice).toBeVisible();
+    const saved = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(id));
+    if (mobile) await choice.tap();
+    else await choice.click();
+    return (await saved).json();
+  }
+  try {
+    const levels = [1, 2, "fun", 3, 4, 5];
+    const { tasks } = await call("add_tasks", { tasks: [
+      { text: `Focus ${marker}`, destination: date, focused: true, priority: 2 },
+      { text: `Next ${marker}`, destination: date, next: true, priority: "fun" },
+      ...levels.map(priority => ({ text: `Task ${priority} ${marker}`, destination: date, priority })),
+    ] });
+    await page.goto("/");
+    const [focus, next, ...ranked] = tasks;
+    expect(await select(focus.id, "!now")).toMatchObject({ focused: false, priority: 2 });
+    expect(await select(next.id, "!next")).toMatchObject({ next: false, priority: "fun" });
+    expect(await select(ranked[0].id, "!now", false)).toMatchObject({ focused: true, priority: 1 });
+    for (const task of ranked) {
+      expect(await select(task.id, "!" + task.priority)).toMatchObject({ priority: null });
+    }
+    await page.reload();
+    await expect(row(focus.id)).toHaveAttribute("data-priority", "2");
+    await expect(row(focus.id)).not.toHaveAttribute("data-focused");
+    await expect(row(next.id)).toHaveAttribute("data-priority", "fun");
+    await expect(row(next.id)).not.toHaveAttribute("data-next");
+    await expect(row(ranked[0].id)).toHaveAttribute("data-focused", "true");
+    for (const task of ranked) {
+      await expect(row(task.id)).toBeVisible();
+      await expect(row(task.id)).not.toHaveAttribute("data-priority");
+    }
+  } finally {
+    await clean(page.request, date, marker);
+  }
+});
+
 test("focus fades from the right without covering the priority rule or the editor", async ({ page }) => {
   // Exercise both treatments without changing the user's global focus.
   const date = "2094-08-15";
